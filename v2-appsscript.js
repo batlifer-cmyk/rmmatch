@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.10.4';
+const VERSION='2026.08.25.1';
 const ENDPOINT_KEY='rm_calendar_apps_script_url';
 const DEFAULT_ENDPOINT='https://script.google.com/macros/s/AKfycbwGu-XsnJnphpLRzP_k--f4H2FM8-SegNP-Y9pCIaqWOhj31E1IcvdMD8q3b-9qORUh/exec';
 const LEGACY_ENDPOINTS=new Set([
@@ -65,7 +65,7 @@ function renderStatus(err){
 function injectUi(){
   const page=document.getElementById('page-settings');if(!page||document.getElementById('rmAppsScriptCard'))return;
   const card=document.createElement('div');card.id='rmAppsScriptCard';card.className='card';
-  card.innerHTML='<div class="card-title">Google Calendar · RMHQ Apps Script</div><div class="notice"><b>기본 실시간 소스</b>입니다. 스케줄링할 때 RMHQ 권한으로 5명 강사 원본 캘린더를 읽고 학생명 없이 BUSY 시간만 반환합니다.</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><button id="rm-apps-test" class="btn btn-primary btn-sm">실시간 연결 테스트</button><span id="rm-apps-status" style="font-size:12px"></span></div>';
+  card.innerHTML='<div class="card-title">Google Calendar · RMHQ Apps Script</div><div class="notice"><b>기본 실시간 소스</b>입니다. 스케줄링할 때 RMHQ 권한으로 최대 6명 강사 원본 캘린더를 읽고 학생명 없이 BUSY 시간만 반환합니다.</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><button id="rm-apps-test" class="btn btn-primary btn-sm">실시간 연결 테스트</button><span id="rm-apps-status" style="font-size:12px"></span></div>';
   const anchor=document.getElementById('rmv2Safety')||page.querySelector('.sec-sub');if(anchor)anchor.insertAdjacentElement('afterend',card);else page.prepend(card);
   card.querySelector('#rm-apps-test').onclick=async()=>{try{await test();renderStatus();if(typeof testAllICS==='function')await testAllICS();}catch(e){renderStatus(e.message||String(e));}};renderStatus();
 }
