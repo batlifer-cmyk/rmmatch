@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.4';
+const VERSION='2026.08.25.5';
 const ALEX_DEFAULT={
   id:'alex',
   name:'Alex Lee',
@@ -44,9 +44,6 @@ function ensureAlex(){
     }
   }
 
-  if(changed&&typeof saveData==='function'){
-    try{saveData();}catch(_){ }
-  }
   if(typeof refreshInsSel==='function')try{refreshInsSel();}catch(_){ }
   if(typeof renderInsGrid==='function')try{renderInsGrid();}catch(_){ }
   return changed;

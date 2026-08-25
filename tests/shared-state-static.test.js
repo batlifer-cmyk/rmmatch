@@ -49,6 +49,9 @@ assert(shared.includes('state.password'), 'shared password change should use the
 ].forEach(name => assert(shared.includes(name), `canonical instructor display name should include ${name}`));
 assert(shared.includes('instructorDisplayName(ins.id,ins.name)'), 'central saves should use canonical instructor display names');
 assert(shared.includes('normalizeRuntimeInstructorNames()'), 'local fallback loads should also restore canonical instructor names');
+assert(shared.includes('function repairRuntimeRoster()'), 'local fallback should merge missing default instructors');
+assert(shared.includes('state.rosterRepairNeeded'), 'incomplete remote rosters should be detected');
+assert(shared.includes('중앙 강사 목록 자동 복구됨'), 'incomplete remote rosters should be saved back after login');
 assert(usability.includes('isInstructorActive'), 'usability patch should define instructor active handling');
 assert(usability.includes('active=!!active.checked'), 'instructor modal should save active state');
 assert(usability.includes('originalComputeSlots'), 'inactive instructors should be filtered from slot results');
@@ -68,6 +71,20 @@ assert(appScript.includes('CalendarApp.getCalendarById(calendarId)'), 'new calen
 assert(appScript.includes("alex: '873d4b1d3eadbc87497a7c4eb8fd59e97e8431883b65ebb8ed737811ec524c22@group.calendar.google.com'"), 'Apps Script should read Alex BUSY from the RMHQ calendar');
 assert(alex.includes("active:true"), 'Alex should be active by default after onboarding');
 assert(alex.includes("name:'Alex Lee'"), 'Alex should use the full display name Alex Lee');
+assert(!alex.includes("saveData()"), 'Alex bootstrap must not overwrite localStorage before login');
+
+const rosterHelpersStart = shared.indexOf('const CANONICAL_INSTRUCTOR_NAMES');
+const rosterHelpersEnd = shared.indexOf('function endpoint()', rosterHelpersStart);
+const repairRoster = new Function('instructors', 'DEFAULTS', `${shared.slice(rosterHelpersStart, rosterHelpersEnd)}; repairRuntimeRoster(); return instructors;`);
+const damagedLocal = [{ id: 'alex', name: 'alex', times: ['09:00'] }];
+const rosterDefaults = [
+  { id: 'matthew', name: 'Matthew Moon', times: ['10:00'] },
+  { id: 'alex', name: 'Alex Lee', times: ['07:00'] }
+];
+const repairedLocal = repairRoster(damagedLocal, rosterDefaults);
+assert.deepStrictEqual(repairedLocal.map(row => row.id), ['alex', 'matthew'], 'missing core instructors should be restored without removing Alex');
+assert.deepStrictEqual(repairedLocal[0].times, ['09:00'], 'existing local instructor settings should be preserved during roster repair');
+assert.strictEqual(repairedLocal[0].name, 'Alex Lee', 'damaged local display names should be repaired');
 assert(alex.includes("'키즈'"), 'Alex should be configured for every scheduler subject');
 assert(alex.includes("'07:00'") && alex.includes("'21:00'"), 'Alex should be configured for all scheduler times');
 

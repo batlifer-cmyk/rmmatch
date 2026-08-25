@@ -1,13 +1,13 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.4';
+const VERSION='2026.08.25.5';
 const DEFAULT_ENDPOINT='https://script.google.com/macros/s/AKfycbwGu-XsnJnphpLRzP_k--f4H2FM8-SegNP-Y9pCIaqWOhj31E1IcvdMD8q3b-9qORUh/exec';
 const STATUS_TIMEOUT_MS=5000;
 const LOGIN_STATUS_TIMEOUT_MS=1200;
 const STATUS_CACHE_MS=60000;
 const RETRY_MS=15000;
-const state={proof:'',pendingProof:'',revision:0,ready:false,remoteApplied:false,supported:null,suppress:false,syncTimer:null,lastError:'',statusData:null,statusAt:0,statusPromise:null,retryTimer:null,backgroundTimer:null,savePromise:null};
+const state={proof:'',pendingProof:'',revision:0,ready:false,remoteApplied:false,rosterRepairNeeded:false,supported:null,suppress:false,syncTimer:null,lastError:'',statusData:null,statusAt:0,statusPromise:null,retryTimer:null,backgroundTimer:null,savePromise:null};
 const CANONICAL_INSTRUCTOR_NAMES=Object.freeze({
   matthew:'Matthew Moon',paul:'Paul Oh',david:'David Park',jenna:'Jenna Kim',
   campbell:'Campbell Soutter',dean:'Dean Jeong',alex:'Alex Lee'
@@ -17,6 +17,14 @@ function instructorDisplayName(id,name){return CANONICAL_INSTRUCTOR_NAMES[String
 function normalizeRuntimeInstructorNames(){
   if(!Array.isArray(instructors))return;
   instructors.forEach(ins=>{if(ins&&ins.id)ins.name=instructorDisplayName(ins.id,ins.name);});
+}
+function repairRuntimeRoster(){
+  if(!Array.isArray(instructors)||typeof DEFAULTS==='undefined'||!Array.isArray(DEFAULTS))return;
+  DEFAULTS.forEach(row=>{
+    if(!row||!row.id||instructors.some(ins=>ins&&String(ins.id)===String(row.id)))return;
+    instructors.push(JSON.parse(JSON.stringify(row)));
+  });
+  normalizeRuntimeInstructorNames();
 }
 
 function endpoint(){
@@ -89,6 +97,8 @@ function persistLocalConfig(){
 }
 function applyRemoteState(remote){
   if(!remote||remote.ok!==true)throw new Error(remote&&remote.message||'중앙 설정 읽기 실패');
+  const remoteIds=new Set((Array.isArray(remote.instructors)?remote.instructors:[]).map(row=>String(row&&row.id||'')));
+  state.rosterRepairNeeded=Object.keys(CANONICAL_INSTRUCTOR_NAMES).some(id=>!remoteIds.has(id));
   if(Array.isArray(remote.instructors))applyConfig(remote.instructors);
   state.revision=Number(remote.revision)||0;
   state.remoteApplied=Array.isArray(remote.instructors);
@@ -204,7 +214,7 @@ if(originalSaveData)saveData=function(){originalSaveData();queueRemoteSave();};
 const originalLoadData=typeof loadData==='function'?loadData:null;
 if(originalLoadData)loadData=function(){
   const result=originalLoadData.apply(this,arguments);
-  normalizeRuntimeInstructorNames();
+  repairRuntimeRoster();
   return result;
 };
 
@@ -240,6 +250,9 @@ async function completeRemoteLogin(proof,st,opts){
     state.ready=true;state.pendingProof='';clearTimeout(state.retryTimer);clearTimeout(state.backgroundTimer);
     if(!opts.keepOpen)openScheduler();
     renderStatus();
+    if(state.rosterRepairNeeded){
+      setTimeout(()=>saveRemoteNow().then(()=>{state.rosterRepairNeeded=false;renderStatus('중앙 강사 목록 자동 복구됨 · rev '+state.revision,false);}).catch(e=>renderStatus('강사 목록 복구 오류 · '+(e.message||String(e)),true)),0);
+    }
     return true;
   }finally{
     state.suppress=false;
