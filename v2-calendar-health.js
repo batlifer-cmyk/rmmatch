@@ -1,15 +1,16 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.10.1';
-const CANONICAL=new Set(['matthew','david','paul','jenna','dean']);
+const VERSION='2026.08.25.1';
+const CANONICAL=new Set(['matthew','david','paul','jenna','dean','alex']);
 let lastHealth=null;
 
 function apps(){return window.__RMV2_APPS_SCRIPT__||null;}
 function msText(ms){return (ms/1000).toFixed(ms>=10000?1:2)+'초';}
+function isActive(ins){return !ins||ins.active!==false;}
 function targetInstructors(){
   return (Array.isArray(instructors)?instructors:[]).filter(function(ins){
-    return ins && (ins.calendarId || ins.calId || CANONICAL.has(ins.id));
+    return ins && isActive(ins) && (ins.calendarId || ins.calId || CANONICAL.has(ins.id));
   });
 }
 function statusEl(){return document.getElementById('step2-ics-status');}
@@ -42,7 +43,7 @@ async function robustPrefetch(force){
     try{if(typeof icsCache==='object')targets.forEach(function(ins){delete icsCache[ins.id];});}catch(_){ }
   }
 
-  // Apps Script는 5명 BUSY를 한 번에 받는다. 강제 새로고침이면 이 요청을 먼저 딱 한 번 수행한다.
+  // RMHQ Apps Script returns every configured active-source instructor BUSY set in one call.
   if(force&&a&&typeof a.configured==='function'&&a.configured()&&typeof a.fetchAll==='function'){
     await a.fetchAll(true);
   }
@@ -86,7 +87,7 @@ async function refreshHealthOnly(){
   }
 }
 
-// legacy prefetchAllICS는 calId만 검사해서 canonical calendarId 5명을 건너뛸 수 있었다.
+// legacy prefetchAllICS는 calId만 검사해서 canonical calendarId 강사를 건너뛸 수 있었다.
 // 이후 모든 추천 경로는 이 함수로 통일한다.
 prefetchAllICS=async function(){
   const h=await robustPrefetch(false);
@@ -100,7 +101,8 @@ if(previousRunCalendarFind){
     if(typeof resetSlotBatchSearch==='function')resetSlotBatchSearch();
     setStatus('최신 Google Calendar BUSY 조회 중…',null);
     const results=document.getElementById('slotResults');
-    if(results)results.innerHTML='<div class="empty">5명 강사 캘린더 확인 중…</div>';
+    const targetCount=targetInstructors().length;
+    if(results)results.innerHTML='<div class="empty">활성 강사 '+targetCount+'명 캘린더 확인 중…</div>';
     let h;
     try{
       h=await robustPrefetch(true);
