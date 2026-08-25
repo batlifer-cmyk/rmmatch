@@ -1,19 +1,19 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.1';
+const VERSION='2026.08.25.2';
 const ALEX_DEFAULT={
   id:'alex',
   name:'Alex',
-  days:[],
-  times:[],
+  days:['월','화','수','목','금','토','일'],
+  times:['07:00','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00'],
   dayTimes:{},
-  subjects:[],
+  subjects:['스몰톡(사교영어)','스몰톡 프로(TED)','여행영어','비지니스','영어면접','교수임용','토플','아이엘츠','오픽','토스','토익','키즈'],
   maxConsec:4,
   calId:'',
-  active:false,
+  active:true,
   calendarSourceLabel:'RM 알렉스 (RMHQ 원본)',
-  profile:'담당파트너\nAlex\n\n신규 강사 — 프로필/가능시간/담당과목 입력 대기'
+  profile:'담당파트너\nAlex'
 };
 
 function cloneDefault(){return JSON.parse(JSON.stringify(ALEX_DEFAULT));}
@@ -34,8 +34,12 @@ function ensureAlex(){
       changed=true;
     }else{
       if(!alex.calendarSourceLabel){alex.calendarSourceLabel=ALEX_DEFAULT.calendarSourceLabel;changed=true;}
-      if(alex.active===undefined){alex.active=false;changed=true;}
+      if(alex.active===undefined){alex.active=true;changed=true;}
       if(!alex.dayTimes||typeof alex.dayTimes!=='object'){alex.dayTimes={};changed=true;}
+      if(!Array.isArray(alex.days)||alex.days.length===0){alex.days=ALEX_DEFAULT.days.slice();changed=true;}
+      if(!Array.isArray(alex.times)||alex.times.length===0){alex.times=ALEX_DEFAULT.times.slice();changed=true;}
+      if(!Array.isArray(alex.subjects)||alex.subjects.length===0){alex.subjects=ALEX_DEFAULT.subjects.slice();changed=true;}
+      if(!Number.isFinite(Number(alex.maxConsec))){alex.maxConsec=4;changed=true;}
     }
   }
 
@@ -48,6 +52,6 @@ function ensureAlex(){
 }
 
 ensureAlex();
-window.__RMV2_ALEX__={version:VERSION,ensureAlex};
-try{parent.postMessage({type:'rmv2-alex-ready',alex:{version:VERSION,active:false}},location.origin);}catch(_){ }
+window.__RMV2_ALEX__={version:VERSION,ensureAlex,defaultConfig:cloneDefault};
+try{parent.postMessage({type:'rmv2-alex-ready',alex:{version:VERSION,active:true}},location.origin);}catch(_){ }
 })();

@@ -4,7 +4,8 @@ const RM_CALENDAR_IDS = Object.freeze({
   david: 'parkdavid0211@gmail.com',
   paul: '78705a8de54b56ea1c21af40a1b8c80b468dcdc82b1e92d2943db0d121ac4bec@group.calendar.google.com',
   jenna: '6bfaa96f9c8bf215a51189ab58c6426586b77751a85c898365d2f6ffb86eb73f@group.calendar.google.com',
-  dean: '2f1dff2664bb6fd9c5de5bf31aa0dbc87e680ae675fc474302f975a78b39bf64@group.calendar.google.com'
+  dean: '2f1dff2664bb6fd9c5de5bf31aa0dbc87e680ae675fc474302f975a78b39bf64@group.calendar.google.com',
+  alex: '873d4b1d3eadbc87497a7c4eb8fd59e97e8431883b65ebb8ed737811ec524c22@group.calendar.google.com'
 });
 const RM_ALEX_CALENDAR_ID_KEY = 'RM_ALEX_CALENDAR_ID';
 
@@ -50,7 +51,7 @@ function doGet(e) {
       result = {
         ok: true,
         service: 'rm-calendar-busy',
-        version: '2026.08.25.1',
+        version: '2026.08.25.2',
         sharedState: RM_STATE_SCHEMA,
         alexCalendarConfigured: !!rmCalendarIds_().alex
       };

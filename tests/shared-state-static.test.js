@@ -5,10 +5,12 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const shared = fs.readFileSync(path.join(root, 'v2-shared-state.js'), 'utf8');
 const usability = fs.readFileSync(path.join(root, 'v2-usability.js'), 'utf8');
+const alex = fs.readFileSync(path.join(root, 'v2-alex.js'), 'utf8');
 const appScript = fs.readFileSync(path.join(root, 'apps-script', 'RM_Calendar_API.gs'), 'utf8');
 
 assert.doesNotThrow(() => new Function(shared), 'v2-shared-state.js should parse as browser JavaScript');
 assert.doesNotThrow(() => new Function(usability), 'v2-usability.js should parse as browser JavaScript');
+assert.doesNotThrow(() => new Function(alex), 'v2-alex.js should parse as browser JavaScript');
 assert.doesNotThrow(() => new Function(appScript), 'RM_Calendar_API.gs should parse as Apps Script JavaScript');
 
 const compactStart = shared.indexOf('function compactInstructors()');
@@ -46,6 +48,10 @@ assert(appScript.includes('baseRevision'), 'Apps Script should validate base rev
 assert(appScript.includes("status: 'revision_conflict'"), 'Apps Script should return a conflict status');
 assert(appScript.includes('rmStateReadConfig_'), 'conflict response should include latest server config');
 assert(appScript.includes('active: row.active !== false'), 'Apps Script should preserve instructor active state');
+assert(appScript.includes("alex: '873d4b1d3eadbc87497a7c4eb8fd59e97e8431883b65ebb8ed737811ec524c22@group.calendar.google.com'"), 'Apps Script should read Alex BUSY from the RMHQ calendar');
+assert(alex.includes("active:true"), 'Alex should be active by default after onboarding');
+assert(alex.includes("'키즈'"), 'Alex should be configured for every scheduler subject');
+assert(alex.includes("'07:00'") && alex.includes("'21:00'"), 'Alex should be configured for all scheduler times');
 
 assert(appScript.includes('ev.isAllDayEvent()'), 'all-day availability notes must not be BUSY');
 assert(appScript.includes('CalendarApp.EventTransparency.TRANSPARENT'), 'transparent availability notes must not be BUSY');
