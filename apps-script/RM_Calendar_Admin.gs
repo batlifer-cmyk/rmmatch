@@ -7,6 +7,7 @@ const RM_ADMIN_DAVID_SOURCE_ID = 'parkdavid0211@gmail.com';
 const RM_ADMIN_ALEX_CALENDAR_ID_KEY = 'RM_ALEX_CALENDAR_ID';
 const RM_ADMIN_DAVID_BACKUP_CALENDAR_ID_KEY = 'RM_DAVID_BACKUP_CALENDAR_ID_20260825';
 const RM_ADMIN_DAVID_BACKUP_FILE_ID_KEY = 'RM_DAVID_BACKUP_FILE_ID_20260825';
+const RM_ADMIN_DAVID_BACKUP_COMPLETE_KEY = 'RM_DAVID_BACKUP_COMPLETE_20260825';
 
 /**
  * One-time admin utility for Ryan Members Calendar operations.
@@ -88,17 +89,18 @@ function rmAdminProvisionAlexCalendar() {
  * - Title, description, location, start/end and all-day status are preserved.
  * - A JSON snapshot/index is additionally written to the executing account's Drive.
  *
- * The function is idempotent for this snapshot key: if the backup was already created,
- * it returns the saved backup IDs instead of duplicating hundreds of events.
+ * The function is idempotent after a completed snapshot. If a previous run stopped
+ * midway, it reports the incomplete archive instead of silently treating it as done.
  */
 function rmAdminBackupDavidCalendar() {
   rmAdminAssertOwner_();
   const props = PropertiesService.getScriptProperties();
   const existingCalendarId = String(props.getProperty(RM_ADMIN_DAVID_BACKUP_CALENDAR_ID_KEY) || '').trim();
   const existingFileId = String(props.getProperty(RM_ADMIN_DAVID_BACKUP_FILE_ID_KEY) || '').trim();
+  const existingComplete = String(props.getProperty(RM_ADMIN_DAVID_BACKUP_COMPLETE_KEY) || '') === '1';
   if (existingCalendarId) {
     const existing = CalendarApp.getCalendarById(existingCalendarId);
-    if (existing) {
+    if (existing && existingComplete) {
       const result = {
         ok: true,
         alreadyBackedUp: true,
@@ -108,6 +110,9 @@ function rmAdminBackupDavidCalendar() {
       };
       Logger.log(JSON.stringify(result, null, 2));
       return result;
+    }
+    if (existing && !existingComplete) {
+      throw new Error('A previous David backup stopped before completion. Incomplete archive: ' + existing.getName() + ' (' + existingCalendarId + '). Inspect it before retrying so events are not duplicated.');
     }
   }
 
@@ -123,9 +128,8 @@ function rmAdminBackupDavidCalendar() {
     timeZone: RM_ADMIN_TIMEZONE
   });
 
-  // Save the destination ID immediately. Even if a later event copy errors, a retry
-  // will not silently create another archive calendar.
   props.setProperty(RM_ADMIN_DAVID_BACKUP_CALENDAR_ID_KEY, dest.getId());
+  props.deleteProperty(RM_ADMIN_DAVID_BACKUP_COMPLETE_KEY);
 
   // Ryan personal account gets read access to the company-owned archive.
   dest.addViewer(RM_ADMIN_RYAN_EMAIL);
@@ -203,6 +207,7 @@ function rmAdminBackupDavidCalendar() {
   const file = DriveApp.createFile(jsonName, JSON.stringify(snapshot, null, 2), MimeType.PLAIN_TEXT);
 
   props.setProperty(RM_ADMIN_DAVID_BACKUP_FILE_ID_KEY, file.getId());
+  props.setProperty(RM_ADMIN_DAVID_BACKUP_COMPLETE_KEY, '1');
 
   const result = {
     ok: failed === 0,
