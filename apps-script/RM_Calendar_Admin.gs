@@ -1,4 +1,5 @@
 const RM_ADMIN_TIMEZONE = 'Asia/Seoul';
+const RM_ADMIN_OWNER_EMAIL = 'ryanmembers.rmhq@gmail.com';
 const RM_ADMIN_ALEX_EMAIL = 'popeidiswhat03@naver.com';
 const RM_ADMIN_RYAN_EMAIL = 'bat.life.r@gmail.com';
 const RM_ADMIN_ALEX_CALENDAR_NAME = 'RM 알렉스';
@@ -16,16 +17,25 @@ const RM_ADMIN_DAVID_BACKUP_FILE_ID_KEY = 'RM_DAVID_BACKUP_FILE_ID_20260825';
  * - No existing calendar/event is modified or deleted by these functions.
  */
 
+function rmAdminAssertOwner_() {
+  const effective = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (effective !== RM_ADMIN_OWNER_EMAIL.toLowerCase()) {
+    throw new Error('Wrong execution account. Run as ' + RM_ADMIN_OWNER_EMAIL + ', current effective user: ' + (effective || '(unknown)'));
+  }
+  return effective;
+}
+
 /**
  * Run once to provision Alex's company-owned calendar.
- * Owner: account executing this script (intended: ryanmembers.rmhq@gmail.com)
+ * Owner: RMHQ operations account
  * Editor: Alex
  * Viewer: Ryan personal admin account
  *
  * Returns the created/reused calendar ID. The ID is also saved in Script Properties
- * under RM_ALEX_CALENDAR_ID so it can be wired into the scheduler afterward.
+ * under RM_ALEX_CALENDAR_ID; RM_Calendar_API.gs reads that property dynamically.
  */
 function rmAdminProvisionAlexCalendar() {
+  rmAdminAssertOwner_();
   const props = PropertiesService.getScriptProperties();
   let calendar = null;
   const savedId = String(props.getProperty(RM_ADMIN_ALEX_CALENDAR_ID_KEY) || '').trim();
@@ -45,8 +55,8 @@ function rmAdminProvisionAlexCalendar() {
     });
   }
 
-  // Alex may use a non-Gmail address as a Google Account. addEditor will fail
-  // clearly if Google cannot grant access to this identity.
+  // A non-Gmail address can still be a Google Account. addEditor will fail clearly
+  // if Google cannot grant Calendar access to this identity.
   calendar.addEditor(RM_ADMIN_ALEX_EMAIL);
   calendar.addViewer(RM_ADMIN_RYAN_EMAIL);
 
@@ -59,7 +69,7 @@ function rmAdminProvisionAlexCalendar() {
     owner: Session.getEffectiveUser().getEmail(),
     alexEditor: RM_ADMIN_ALEX_EMAIL,
     ryanViewer: RM_ADMIN_RYAN_EMAIL,
-    nextStep: 'Add this calendarId to RM Scheduler canonical instructor calendar mapping.'
+    nextStep: 'Deploy the updated RM_Calendar_API.gs Web App version; the scheduler will then read Alex by instructor id.'
   };
   Logger.log(JSON.stringify(result, null, 2));
   return result;
@@ -82,6 +92,7 @@ function rmAdminProvisionAlexCalendar() {
  * it returns the saved backup IDs instead of duplicating hundreds of events.
  */
 function rmAdminBackupDavidCalendar() {
+  rmAdminAssertOwner_();
   const props = PropertiesService.getScriptProperties();
   const existingCalendarId = String(props.getProperty(RM_ADMIN_DAVID_BACKUP_CALENDAR_ID_KEY) || '').trim();
   const existingFileId = String(props.getProperty(RM_ADMIN_DAVID_BACKUP_FILE_ID_KEY) || '').trim();
@@ -111,6 +122,10 @@ function rmAdminBackupDavidCalendar() {
     description: 'Point-in-time archive copied from David shared original calendar. Created by Ryan Members operations.',
     timeZone: RM_ADMIN_TIMEZONE
   });
+
+  // Save the destination ID immediately. Even if a later event copy errors, a retry
+  // will not silently create another archive calendar.
+  props.setProperty(RM_ADMIN_DAVID_BACKUP_CALENDAR_ID_KEY, dest.getId());
 
   // Ryan personal account gets read access to the company-owned archive.
   dest.addViewer(RM_ADMIN_RYAN_EMAIL);
@@ -187,7 +202,6 @@ function rmAdminBackupDavidCalendar() {
   const jsonName = 'RM_David_Calendar_Backup_' + Utilities.formatDate(new Date(), RM_ADMIN_TIMEZONE, 'yyyyMMdd_HHmm') + '.json';
   const file = DriveApp.createFile(jsonName, JSON.stringify(snapshot, null, 2), MimeType.PLAIN_TEXT);
 
-  props.setProperty(RM_ADMIN_DAVID_BACKUP_CALENDAR_ID_KEY, dest.getId());
   props.setProperty(RM_ADMIN_DAVID_BACKUP_FILE_ID_KEY, file.getId());
 
   const result = {
@@ -204,12 +218,21 @@ function rmAdminBackupDavidCalendar() {
 }
 
 /**
- * Convenience wrapper: provision Alex first, then create David snapshot.
- * Each step is independently idempotent.
+ * One-click wrapper. David backup is deliberately attempted first and both steps are
+ * isolated, so an invalid Alex Google identity cannot prevent David's archive.
  */
 function rmAdminProvisionAlexAndBackupDavid() {
-  return {
-    alex: rmAdminProvisionAlexCalendar(),
-    davidBackup: rmAdminBackupDavidCalendar()
-  };
+  const result = {};
+  try {
+    result.davidBackup = rmAdminBackupDavidCalendar();
+  } catch (err) {
+    result.davidBackup = { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+  try {
+    result.alex = rmAdminProvisionAlexCalendar();
+  } catch (err) {
+    result.alex = { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
 }
