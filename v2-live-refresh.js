@@ -1,8 +1,8 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.09.2';
-const CANONICAL_IDS=new Set(['matthew','david','paul','jenna','dean']);
+const VERSION='2026.08.25.1';
+const CANONICAL_IDS=new Set(['matthew','david','paul','jenna','dean','alex']);
 
 function appsReader(){return window.__RMV2_APPS_SCRIPT__||null;}
 function appsConfigured(){const a=appsReader();return !!(a&&typeof a.configured==='function'&&a.configured());}
@@ -24,7 +24,7 @@ if(typeof fetchICS==='function'){
         return Array.isArray(slots)?slots:[];
       }catch(appErr){
         const g=googleReader();
-        if(g&&typeof g.fetchInstructorCalendar==='function'&&googleConnected()){
+        if(g&&typeof g.fetchInstructorCalendar==='function'&&googleConnected()&&ins.calendarId){
           try{
             const slots=await g.fetchInstructorCalendar(ins);
             if(typeof icsCache==='object')icsCache[ins.id]={fetched:Date.now(),slots:Array.isArray(slots)?slots:[],transport:'google-api-live-fallback',ok:true,calendarId:ins.calendarId};
@@ -43,7 +43,7 @@ if(typeof fetchICS==='function'){
     }
 
     const g=googleReader();
-    if(g&&typeof g.fetchInstructorCalendar==='function'&&googleConnected()){
+    if(g&&typeof g.fetchInstructorCalendar==='function'&&googleConnected()&&ins.calendarId){
       try{
         const slots=await g.fetchInstructorCalendar(ins);
         if(typeof icsCache==='object')icsCache[ins.id]={fetched:Date.now(),slots:Array.isArray(slots)?slots:[],transport:'google-api-live',ok:true,calendarId:ins.calendarId};
@@ -54,6 +54,16 @@ if(typeof fetchICS==='function'){
         markUnavailable(ins.id,true);
         return [];
       }
+    }
+
+    // Alex is provisioned dynamically in RMHQ Apps Script, so there is intentionally
+    // no hard-coded Google Calendar ID in the browser bundle. Never treat missing
+    // live access as an empty calendar; block recommendations instead.
+    if(ins.id==='alex'&&!ins.calendarId&&!ins.calId){
+      const error='Alex 캘린더는 RMHQ Apps Script 실시간 연결이 필요합니다.';
+      if(typeof icsCache==='object')icsCache[ins.id]={fetched:Date.now(),slots:[],transport:'rmhq-required',ok:false,error};
+      markUnavailable(ins.id,true);
+      return [];
     }
 
     return fallbackFetchICS(ins);
@@ -67,7 +77,7 @@ function patchUi(){
   box.id='rmLiveRefreshNotice';
   box.className='notice';
   box.style.marginTop='12px';
-  box.innerHTML='<b>추천 시 최신조회:</b> RMHQ Apps Script가 설정되어 있으면 추천/충돌 확인 시점에 5명 강사 원본 Calendar를 즉시 읽습니다. Apps Script 실패 시 Google 직접연결이 있으면 한 번 더 시도하며, 둘 다 실패하면 해당 강사는 빈 시간으로 보지 않고 추천에서 제외합니다. Apps Script와 Google 직접연결이 모두 없을 때만 익명 BUSY 스냅샷을 사용합니다.';
+  box.innerHTML='<b>추천 시 최신조회:</b> RMHQ Apps Script가 설정되어 있으면 추천/충돌 확인 시점에 최대 6명 강사 원본 Calendar를 즉시 읽습니다. Apps Script 실패 시 Google 직접연결이 있으면 한 번 더 시도하며, 둘 다 실패하면 해당 강사는 빈 시간으로 보지 않고 추천에서 제외합니다. Apps Script와 Google 직접연결이 모두 없을 때만 기존 강사의 익명 BUSY 스냅샷을 사용합니다.';
   const anchor=document.getElementById('rmv2CalendarSourceNotice')||document.getElementById('rmSnapshotCard')||page.querySelector('.sec-sub');
   if(anchor)anchor.insertAdjacentElement('afterend',box);else page.prepend(box);
 }
