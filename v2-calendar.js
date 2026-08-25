@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const RMV2_CALENDAR_VERSION='2026.08.09.2';
+const RMV2_CALENDAR_VERSION='2026.08.25.1';
 const PAUL_AVAILABILITY_REV='2026-08-08-paul-1';
 const DAVID_AVAILABILITY_REV='2026-08-09-david-wed-evening-1';
 const JENNA_AVAILABILITY_REV='2026-08-09-jenna-1';
@@ -149,9 +149,10 @@ if(typeof testAllICS==='function'){
     try{if(typeof icsCache==='object')Object.keys(icsCache).forEach(k=>delete icsCache[k]);}catch(_){ }
     const rows=[];
     for(const ins of instructors){
-      if(!ins.calendarId&&!ins.calId){rows.push('⚪ <b>'+ins.name+'</b> — 일정 소스 미설정');continue;}
+      if(ins&&ins.active===false){rows.push('⚪ <b>'+ins.name+'</b> — 비활성');continue;}
+      if(!ins.calendarId&&!ins.calId&&ins.id!=='alex'){rows.push('⚪ <b>'+ins.name+'</b> — 일정 소스 미설정');continue;}
       const slots=await fetchICS(ins);const c=(typeof icsCache==='object'&&icsCache[ins.id])||{};
-      const sourceLabel=c.transport==='busy-snapshot'?'자동동기화':c.transport==='google-api'?'Google API':'ICS';
+      const sourceLabel=c.transport==='busy-snapshot'?'자동동기화':c.transport==='google-api'?'Google API':c.transport==='apps-script-live'?'RMHQ Apps Script':'ICS';
       if(c.ok)rows.push('✅ <b>'+ins.name+'</b> — '+slots.length+'개 BUSY · '+sourceLabel);
       else rows.push('❌ <b>'+ins.name+'</b> — '+(c.error||'연결 실패'));
     }
@@ -166,10 +167,10 @@ function patchCalendarUi(){
   if(settings){
     const notices=Array.from(settings.querySelectorAll('.notice'));
     const old=notices.find(n=>/강사별 ICS URL|강사별 일정 소스/.test(n.textContent||''));
-    if(old)old.innerHTML='<b>Matthew · David · Paul · Jenna · Dean</b>은 익명 BUSY 스냅샷을 우선 사용합니다. 학생 이름·설명·참석자 정보는 스케줄러에 저장하지 않습니다. Google 직접연결은 백업 수단입니다.';
+    if(old)old.innerHTML='<b>Matthew · David · Paul · Jenna · Dean</b>은 기존 익명 BUSY 스냅샷을 사용할 수 있고, <b>Alex</b>는 RMHQ Apps Script 실시간 BUSY를 사용합니다. 학생 이름·설명·참석자 정보는 스케줄러에 저장하지 않습니다.';
     if(!document.getElementById('rmv2CalendarSourceNotice')){
       const box=document.createElement('div');box.id='rmv2CalendarSourceNotice';box.className='notice';box.style.marginTop='12px';
-      box.innerHTML='<b>중앙 캘린더:</b> Matthew/David는 강사소유 원본, Paul/Jenna/Dean은 RM 운영 원본에서 BUSY 시간만 동기화합니다. 종일 가능시간 메모는 BUSY에서 제외합니다. 동기화가 3시간 이상 오래되면 빈 시간으로 오인하지 않고 해당 강사 추천을 차단합니다.';
+      box.innerHTML='<b>중앙 캘린더:</b> Matthew/David는 강사소유 원본, Paul/Jenna/Dean은 RM 운영 원본, Alex는 RMHQ 소유 원본을 사용합니다. 종일 가능시간 메모는 BUSY에서 제외합니다. 실시간 조회에 실패하면 빈 시간으로 오인하지 않고 해당 강사 추천을 차단합니다.';
       const status=document.getElementById('ics-status');if(status)status.insertAdjacentElement('beforebegin',box);
     }
   }
