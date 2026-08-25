@@ -9,6 +9,7 @@ const files = Object.fromEntries([
   'v2-sort.js',
   'v2-step-fix.js',
   'v2-date-guard.js',
+  'v2-instructor-admin.js',
   'v2-core.js'
 ].map(file => [file, fs.readFileSync(file, 'utf8')]));
 
@@ -32,6 +33,8 @@ assert(files['v2-calendar.js'].includes("dean.times=['17:00','18:00','19:00','20
 
 assert(files['v2-live-refresh.js'].includes('apps-script-live-failed'), 'Apps Script live failures should be tracked');
 assert(files['v2-live-refresh.js'].includes('markUnavailable(ins.id,true)'), 'calendar failures should mark instructor unavailable');
+assert(files['v2-live-refresh.js'].includes('ins.calendarManaged!==true'), 'centrally added instructors should use Apps Script live BUSY');
+assert(files['v2-calendar-health.js'].includes('ins.calendarManaged===true'), 'centrally added instructors should be included in preflight health checks');
 assert(files['v2-calendar.js'].includes('unavailableCalendarInstructors.has(insId)'), 'unavailable calendars should become hard conflicts');
 
 assert(files['v2-date-guard.js'].includes('conflictOnDate'), 'date-specific BUSY guard should remain installed');

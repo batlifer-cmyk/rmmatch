@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.10.8';
+const VERSION='2026.08.25.3';
 const DEFAULT_ENDPOINT='https://script.google.com/macros/s/AKfycbwGu-XsnJnphpLRzP_k--f4H2FM8-SegNP-Y9pCIaqWOhj31E1IcvdMD8q3b-9qORUh/exec';
 const STATUS_TIMEOUT_MS=5000;
 const LOGIN_STATUS_TIMEOUT_MS=1200;
@@ -31,19 +31,27 @@ async function sha256(text){
 }
 function compactInstructors(){
   return (Array.isArray(instructors)?instructors:[]).map(ins=>({
-    id:String(ins.id||''),days:Array.isArray(ins.days)?ins.days.slice(0,7):[],times:Array.isArray(ins.times)?ins.times.slice(0,32):[],
+    id:String(ins.id||''),name:String(ins.name||ins.id||'').slice(0,80),days:Array.isArray(ins.days)?ins.days.slice(0,7):[],times:Array.isArray(ins.times)?ins.times.slice(0,32):[],
     dayTimes:ins.dayTimes&&typeof ins.dayTimes==='object'?JSON.parse(JSON.stringify(ins.dayTimes)):{},
-    subjects:Array.isArray(ins.subjects)?ins.subjects.slice(0,32):[],maxConsec:Number(ins.maxConsec)||4,active:ins.active!==false
+    subjects:Array.isArray(ins.subjects)?ins.subjects.slice(0,32):[],maxConsec:Number(ins.maxConsec)||4,active:ins.active!==false,
+    calendarManaged:ins.calendarManaged===true
   })).filter(x=>x.id);
 }
 function applyConfig(rows){
   if(!Array.isArray(rows)||!Array.isArray(instructors))return;
   const byId=new Map(rows.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
+  rows.forEach(x=>{
+    if(!x||!x.id||instructors.some(ins=>String(ins&&ins.id)===String(x.id)))return;
+    const name=String(x.name||x.id);
+    instructors.push({id:String(x.id),name,days:[],times:[],dayTimes:{},subjects:[],maxConsec:4,calId:'',profile:'담당파트너\n'+name,active:true,calendarManaged:x.calendarManaged===true});
+  });
   instructors.forEach(ins=>{const x=byId.get(String(ins.id));if(!x)return;
+    if(x.name)ins.name=String(x.name);
     if(Array.isArray(x.days))ins.days=x.days.slice();if(Array.isArray(x.times))ins.times=x.times.slice();
     if(x.dayTimes&&typeof x.dayTimes==='object')ins.dayTimes=JSON.parse(JSON.stringify(x.dayTimes));
     if(Array.isArray(x.subjects))ins.subjects=x.subjects.slice();if(Number.isFinite(Number(x.maxConsec)))ins.maxConsec=Number(x.maxConsec);
     if(x.active!==undefined)ins.active=x.active!==false;else if(ins.active===undefined)ins.active=true;
+    if(x.calendarManaged===true)ins.calendarManaged=true;
   });
 }
 function refreshRuntimeUi(){
@@ -155,6 +163,27 @@ async function saveRemoteNow(){
   })();
   try{return await state.savePromise;}finally{state.savePromise=null;}
 }
+async function createInstructor(input){
+  if(!state.ready||!state.proof)throw new Error('중앙 설정 연결 후 새 강사를 추가할 수 있습니다.');
+  const data=input||{};
+  const res=await jsonp('state.instructor.create',{
+    proof:state.proof,
+    baseRevision:Number(state.revision)||0,
+    id:String(data.id||''),
+    name:String(data.name||''),
+    calendarId:String(data.calendarId||'')
+  },15000);
+  if(res&&res.status==='revision_conflict'){
+    applyRemoteState(res);
+    renderStatus('중앙 설정 충돌 · 최신 rev '+state.revision+' 적용됨',true);
+    throw new Error('다른 브라우저에서 설정이 변경되었습니다. 최신 설정을 적용했으니 다시 등록하세요.');
+  }
+  if(!res||res.ok!==true)throw new Error(res&&res.message||'새 강사 등록 실패');
+  applyRemoteState(res);
+  state.ready=true;
+  renderStatus('새 강사 등록됨 · rev '+state.revision,false);
+  return res;
+}
 function queueRemoteSave(){
   if(!state.ready||!state.proof||state.suppress)return;clearTimeout(state.syncTimer);
   state.syncTimer=setTimeout(()=>saveRemoteNow().catch(e=>renderStatus('저장 오류 · '+(e.message||String(e)),true)),350);
@@ -264,6 +293,6 @@ function injectUi(){
 }
 injectUi();
 setTimeout(()=>{status(false).catch(()=>{});},0);
-window.__RMV2_SHARED_STATE__={version:VERSION,state,status,saveRemoteNow,compactInstructors,applyConfig,applyRemoteState};
+window.__RMV2_SHARED_STATE__={version:VERSION,state,status,saveRemoteNow,createInstructor,compactInstructors,applyConfig,applyRemoteState};
 try{parent.postMessage({type:'rmv2-shared-state-ready',shared:{version:VERSION}},location.origin);}catch(_){ }
 })();

@@ -5,11 +5,13 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const shared = fs.readFileSync(path.join(root, 'v2-shared-state.js'), 'utf8');
 const usability = fs.readFileSync(path.join(root, 'v2-usability.js'), 'utf8');
+const instructorAdmin = fs.readFileSync(path.join(root, 'v2-instructor-admin.js'), 'utf8');
 const alex = fs.readFileSync(path.join(root, 'v2-alex.js'), 'utf8');
 const appScript = fs.readFileSync(path.join(root, 'apps-script', 'RM_Calendar_API.gs'), 'utf8');
 
 assert.doesNotThrow(() => new Function(shared), 'v2-shared-state.js should parse as browser JavaScript');
 assert.doesNotThrow(() => new Function(usability), 'v2-usability.js should parse as browser JavaScript');
+assert.doesNotThrow(() => new Function(instructorAdmin), 'v2-instructor-admin.js should parse as browser JavaScript');
 assert.doesNotThrow(() => new Function(alex), 'v2-alex.js should parse as browser JavaScript');
 assert.doesNotThrow(() => new Function(appScript), 'RM_Calendar_API.gs should parse as Apps Script JavaScript');
 
@@ -18,7 +20,7 @@ const compactEnd = shared.indexOf('function applyConfig', compactStart);
 assert(compactStart >= 0 && compactEnd > compactStart, 'compactInstructors should be present');
 const compactBody = shared.slice(compactStart, compactEnd);
 
-['days', 'times', 'dayTimes', 'subjects', 'maxConsec', 'active'].forEach(field => {
+['name', 'days', 'times', 'dayTimes', 'subjects', 'maxConsec', 'active', 'calendarManaged'].forEach(field => {
   assert(compactBody.includes(field), `central config should include ${field}`);
 });
 ['profile', 'calId', 'calendarId', 'calendarSourceLabel'].forEach(field => {
@@ -32,6 +34,8 @@ assert(shared.includes('baseRevision'), 'state.save should send the base revisio
 assert(shared.includes('revision_conflict'), 'client should handle revision conflicts');
 assert(shared.includes('refreshOpenInstructorModal()'), 'remote config should refresh an already-open instructor modal');
 assert(shared.includes('originalSaveInstructor'), 'instructor edits should flush remote saves immediately');
+assert(shared.includes("jsonp('state.instructor.create'"), 'new instructors should be created atomically through shared state');
+assert(shared.includes("profile:'담당파트너\\n'+name"), 'remote-only instructors should receive a local minimal profile');
 assert(!shared.includes("localStorage.getItem('rm_pw')"), 'shared login must not read browser-local passwords');
 assert(!shared.includes("localStorage.setItem('rm_pw'"), 'shared password changes must not write browser-local passwords');
 assert(!shared.includes('originalChangePw()'), 'shared password change must not fall back to legacy localStorage mutation');
@@ -43,11 +47,17 @@ assert(usability.includes('active=!!active.checked'), 'instructor modal should s
 assert(usability.includes('originalComputeSlots'), 'inactive instructors should be filtered from slot results');
 assert(usability.includes('elementFromPoint'), 'student time drag should use pointer position hit testing');
 assert(usability.includes('splitNamePhone'), 'student name and phone should be parsed from combined input');
+assert(instructorAdmin.includes('새 강사 추가'), 'instructor settings should expose the add-instructor control');
+assert(instructorAdmin.includes('calendarId(document.getElementById'), 'calendar embed URLs should be normalized before registration');
+assert(!instructorAdmin.includes('localStorage'), 'calendar IDs must not be persisted in browser localStorage');
 
 assert(appScript.includes('baseRevision'), 'Apps Script should validate base revision');
 assert(appScript.includes("status: 'revision_conflict'"), 'Apps Script should return a conflict status');
 assert(appScript.includes('rmStateReadConfig_'), 'conflict response should include latest server config');
 assert(appScript.includes('active: row.active !== false'), 'Apps Script should preserve instructor active state');
+assert(appScript.includes("action === 'state.instructor.create'"), 'Apps Script should support atomic instructor creation');
+assert(appScript.includes('RM_DYNAMIC_CALENDAR_IDS_KEY'), 'Apps Script should persist dynamic calendar mappings in script properties');
+assert(appScript.includes('CalendarApp.getCalendarById(calendarId)'), 'new calendar access should be validated before registration');
 assert(appScript.includes("alex: '873d4b1d3eadbc87497a7c4eb8fd59e97e8431883b65ebb8ed737811ec524c22@group.calendar.google.com'"), 'Apps Script should read Alex BUSY from the RMHQ calendar');
 assert(alex.includes("active:true"), 'Alex should be active by default after onboarding');
 assert(alex.includes("'키즈'"), 'Alex should be configured for every scheduler subject');

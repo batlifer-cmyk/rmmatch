@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.1';
+const VERSION='2026.08.25.3';
 const CANONICAL_IDS=new Set(['matthew','david','paul','jenna','dean','alex']);
 
 function appsReader(){return window.__RMV2_APPS_SCRIPT__||null;}
@@ -13,7 +13,7 @@ function markUnavailable(id,on){try{const set=window.__RMV2_CALENDAR__&&window._
 if(typeof fetchICS==='function'){
   const fallbackFetchICS=fetchICS;
   fetchICS=async function(ins){
-    if(!ins||!CANONICAL_IDS.has(ins.id))return fallbackFetchICS(ins);
+    if(!ins||(!CANONICAL_IDS.has(ins.id)&&ins.calendarManaged!==true))return fallbackFetchICS(ins);
 
     const a=appsReader();
     if(a&&typeof a.slotsFor==='function'&&appsConfigured()){
@@ -77,7 +77,7 @@ function patchUi(){
   box.id='rmLiveRefreshNotice';
   box.className='notice';
   box.style.marginTop='12px';
-  box.innerHTML='<b>추천 시 최신조회:</b> RMHQ Apps Script가 설정되어 있으면 추천/충돌 확인 시점에 최대 6명 강사 원본 Calendar를 즉시 읽습니다. Apps Script 실패 시 Google 직접연결이 있으면 한 번 더 시도하며, 둘 다 실패하면 해당 강사는 빈 시간으로 보지 않고 추천에서 제외합니다. Apps Script와 Google 직접연결이 모두 없을 때만 기존 강사의 익명 BUSY 스냅샷을 사용합니다.';
+  box.innerHTML='<b>추천 시 최신조회:</b> RMHQ Apps Script가 설정되어 있으면 추천/충돌 확인 시점에 중앙 등록된 강사 원본 Calendar를 즉시 읽습니다. Apps Script 실패 시 Google 직접연결이 있으면 한 번 더 시도하며, 둘 다 실패하면 해당 강사는 빈 시간으로 보지 않고 추천에서 제외합니다. Apps Script와 Google 직접연결이 모두 없을 때만 기존 강사의 익명 BUSY 스냅샷을 사용합니다.';
   const anchor=document.getElementById('rmv2CalendarSourceNotice')||document.getElementById('rmSnapshotCard')||page.querySelector('.sec-sub');
   if(anchor)anchor.insertAdjacentElement('afterend',box);else page.prepend(box);
 }

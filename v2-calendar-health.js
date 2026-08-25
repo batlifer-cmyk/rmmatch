@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.1';
+const VERSION='2026.08.25.3';
 const CANONICAL=new Set(['matthew','david','paul','jenna','dean','alex']);
 let lastHealth=null;
 
@@ -10,7 +10,7 @@ function msText(ms){return (ms/1000).toFixed(ms>=10000?1:2)+'초';}
 function isActive(ins){return !ins||ins.active!==false;}
 function targetInstructors(){
   return (Array.isArray(instructors)?instructors:[]).filter(function(ins){
-    return ins && isActive(ins) && (ins.calendarId || ins.calId || CANONICAL.has(ins.id));
+    return ins && isActive(ins) && (ins.calendarId || ins.calId || ins.calendarManaged===true || CANONICAL.has(ins.id));
   });
 }
 function statusEl(){return document.getElementById('step2-ics-status');}
@@ -64,7 +64,7 @@ async function robustPrefetch(force){
 }
 
 function summaryText(h){
-  const bits=h.rows.filter(r=>CANONICAL.has(r.id)).map(r=>r.name.split(' ')[0]+' '+(r.ok?r.count+' BUSY':'실패'));
+  const bits=h.rows.map(r=>r.name.split(' ')[0]+' '+(r.ok?r.count+' BUSY':'실패'));
   return bits.join(' · ')+' · 조회 '+msText(h.elapsed);
 }
 function failureText(h){

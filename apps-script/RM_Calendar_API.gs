@@ -8,6 +8,7 @@ const RM_CALENDAR_IDS = Object.freeze({
   alex: '873d4b1d3eadbc87497a7c4eb8fd59e97e8431883b65ebb8ed737811ec524c22@group.calendar.google.com'
 });
 const RM_ALEX_CALENDAR_ID_KEY = 'RM_ALEX_CALENDAR_ID';
+const RM_DYNAMIC_CALENDAR_IDS_KEY = 'RM_DYNAMIC_CALENDAR_IDS';
 
 const RM_STATE_SCHEMA = 'rm-shared-state-v1';
 const RM_STATE_PASSWORD_KEY = 'RM_SHARED_PASSWORD_HASH';
@@ -51,7 +52,7 @@ function doGet(e) {
       result = {
         ok: true,
         service: 'rm-calendar-busy',
-        version: '2026.08.25.2',
+        version: '2026.08.25.3',
         sharedState: RM_STATE_SCHEMA,
         alexCalendarConfigured: !!rmCalendarIds_().alex
       };
@@ -124,8 +125,77 @@ function rmStateHandle_(p) {
       ok: true,
       schema: RM_STATE_SCHEMA,
       revision: Number(props.getProperty(RM_STATE_REV_KEY) || 0),
-      instructors: Array.isArray(instructors) ? instructors : []
+      instructors: Array.isArray(instructors) ? instructors : [],
+      calendarInstructorIds: Object.keys(rmCalendarIds_())
     };
+  }
+
+  if (action === 'state.instructor.create') {
+    const id = String(p.id || '').trim().toLowerCase();
+    const name = String(p.name || '').trim();
+    const calendarId = rmCalendarValidateId_(p.calendarId);
+    if (!/^[a-z0-9_-]{1,40}$/.test(id)) throw new Error('강사 코드는 영문 소문자, 숫자, -, _만 사용할 수 있습니다.');
+    if (id === '__proto__' || id === 'prototype' || id === 'constructor') throw new Error('사용할 수 없는 강사 코드입니다.');
+    if (!name || name.length > 80) throw new Error('강사 이름을 1~80자로 입력하세요.');
+    if (!CalendarApp.getCalendarById(calendarId)) throw new Error('RMHQ 계정에서 이 Google Calendar를 읽을 수 없습니다. 공유 권한과 Calendar ID를 확인하세요.');
+
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const currentRevision = Number(props.getProperty(RM_STATE_REV_KEY) || 0);
+      const baseRevision = Number(p.baseRevision);
+      if (!Number.isFinite(baseRevision)) throw new Error('Invalid base revision');
+      if (baseRevision !== currentRevision) {
+        return {
+          ok: false,
+          schema: RM_STATE_SCHEMA,
+          status: 'revision_conflict',
+          message: 'Shared state changed by another browser',
+          revision: currentRevision,
+          instructors: rmStateReadConfig_(props),
+          calendarInstructorIds: Object.keys(rmCalendarIds_())
+        };
+      }
+
+      const config = rmStateReadConfig_(props);
+      if (config.some(function(row) { return String(row && row.id) === id; })) throw new Error('이미 사용 중인 강사 코드입니다.');
+      if (config.some(function(row) { return String(row && row.name || '').toLowerCase() === name.toLowerCase(); })) throw new Error('이미 등록된 강사 이름입니다.');
+
+      const dynamicIds = rmCalendarReadDynamicIds_(props);
+      if (Object.prototype.hasOwnProperty.call(RM_CALENDAR_IDS, id) || Object.prototype.hasOwnProperty.call(dynamicIds, id)) {
+        throw new Error('이미 Calendar에 연결된 강사 코드입니다.');
+      }
+      const existingCalendarIds = rmCalendarIds_();
+      if (Object.keys(existingCalendarIds).some(function(key) { return existingCalendarIds[key] === calendarId; })) {
+        throw new Error('이미 다른 강사에 연결된 Calendar ID입니다.');
+      }
+      dynamicIds[id] = calendarId;
+      const row = rmStateSanitizeConfig_([{
+        id: id,
+        name: name,
+        days: ['월','화','수','목','금','토','일'],
+        times: ['07:00','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00'],
+        dayTimes: {},
+        subjects: ['스몰톡(사교영어)','스몰톡 프로(TED)','여행영어','비지니스','영어면접','교수임용','토플','아이엘츠','오픽','토스','토익','키즈'],
+        maxConsec: 4,
+        active: true,
+        calendarManaged: true
+      }])[0];
+      config.push(row);
+      const revision = currentRevision + 1;
+      props.setProperty(RM_DYNAMIC_CALENDAR_IDS_KEY, JSON.stringify(dynamicIds));
+      props.setProperty(RM_STATE_CONFIG_KEY, JSON.stringify(config));
+      props.setProperty(RM_STATE_REV_KEY, String(revision));
+      return {
+        ok: true,
+        schema: RM_STATE_SCHEMA,
+        revision: revision,
+        instructors: config,
+        calendarInstructorIds: Object.keys(rmCalendarIds_())
+      };
+    } finally {
+      lock.releaseLock();
+    }
   }
 
   if (action === 'state.save') {
@@ -232,14 +302,29 @@ function rmStateSanitizeConfig_(raw) {
 
     return {
       id: id,
+      name: String(row.name || '').trim().slice(0, 80),
       days: days,
       times: times,
       dayTimes: dayTimes,
       subjects: subjects,
       maxConsec: maxConsec,
-      active: row.active !== false
+      active: row.active !== false,
+      calendarManaged: row.calendarManaged === true
     };
   });
+}
+
+function rmCalendarValidateId_(value) {
+  const id = String(value || '').trim();
+  if (!id || id.length > 320 || /[\s<>]/.test(id) || id.indexOf('@') < 1) throw new Error('올바른 Google Calendar ID를 입력하세요.');
+  return id;
+}
+
+function rmCalendarReadDynamicIds_(props) {
+  const raw = props.getProperty(RM_DYNAMIC_CALENDAR_IDS_KEY) || '{}';
+  let parsed = {};
+  try { parsed = JSON.parse(raw); } catch (_) { parsed = {}; }
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
 }
 
 function rmCalendarParseBody_(e) {
@@ -257,10 +342,15 @@ function rmCalendarIds_() {
   });
   const alexId = String(PropertiesService.getScriptProperties().getProperty(RM_ALEX_CALENDAR_ID_KEY) || '').trim();
   if (alexId) ids.alex = alexId;
+  const dynamicIds = rmCalendarReadDynamicIds_(PropertiesService.getScriptProperties());
+  Object.keys(dynamicIds).forEach(function(id) {
+    if (!Object.prototype.hasOwnProperty.call(ids, id)) ids[id] = String(dynamicIds[id] || '').trim();
+  });
   return ids;
 }
 
 function rmCalendarBuildBusy_(body) {
+  const startedAt = Date.now();
   const now = new Date();
   const from = rmCalendarParseDate_(body.from) || new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const requestedTo = rmCalendarParseDate_(body.to);
@@ -271,15 +361,17 @@ function rmCalendarBuildBusy_(body) {
   }
 
   const instructors = {};
+  const diagnostics = {};
   const calendarIds = rmCalendarIds_();
   Object.keys(calendarIds).forEach(function(id) {
+    const oneStartedAt = Date.now();
     const cal = CalendarApp.getCalendarById(calendarIds[id]);
     if (!cal) throw new Error('Calendar unavailable: ' + id);
     const events = cal.getEvents(from, to);
     const busy = [];
     events.forEach(function(ev) {
       if (!ev || ev.isAllDayEvent()) return;
-      if (ev.getTransparency() === CalendarApp.EventTransparency.TRANSPARENT) return;
+      if (ev.getTransparency && ev.getTransparency() === CalendarApp.EventTransparency.TRANSPARENT) return;
       const start = ev.getStartTime();
       const end = ev.getEndTime();
       if (!start || !end || end <= start) return;
@@ -288,7 +380,13 @@ function rmCalendarBuildBusy_(body) {
         end: Utilities.formatDate(end, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX")
       });
     });
-    instructors[id] = rmCalendarMerge_(busy);
+    const merged = rmCalendarMerge_(busy);
+    instructors[id] = merged;
+    diagnostics[id] = {
+      rawEvents: events.length,
+      busyIntervals: merged.length,
+      elapsedMs: Date.now() - oneStartedAt
+    };
   });
 
   return {
@@ -297,6 +395,8 @@ function rmCalendarBuildBusy_(body) {
     generatedAt: Utilities.formatDate(now, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX"),
     timezone: RM_CALENDAR_TIMEZONE,
     privacy: 'busy-times-only-no-event-content',
+    elapsedMs: Date.now() - startedAt,
+    diagnostics: diagnostics,
     range: {
       from: Utilities.formatDate(from, RM_CALENDAR_TIMEZONE, 'yyyy-MM-dd'),
       to: Utilities.formatDate(to, RM_CALENDAR_TIMEZONE, 'yyyy-MM-dd')
