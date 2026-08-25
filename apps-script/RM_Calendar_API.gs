@@ -6,6 +6,7 @@ const RM_CALENDAR_IDS = Object.freeze({
   jenna: '6bfaa96f9c8bf215a51189ab58c6426586b77751a85c898365d2f6ffb86eb73f@group.calendar.google.com',
   dean: '2f1dff2664bb6fd9c5de5bf31aa0dbc87e680ae675fc474302f975a78b39bf64@group.calendar.google.com'
 });
+const RM_ALEX_CALENDAR_ID_KEY = 'RM_ALEX_CALENDAR_ID';
 
 const RM_STATE_SCHEMA = 'rm-shared-state-v1';
 const RM_STATE_PASSWORD_KEY = 'RM_SHARED_PASSWORD_HASH';
@@ -49,8 +50,9 @@ function doGet(e) {
       result = {
         ok: true,
         service: 'rm-calendar-busy',
-        version: '2026.08.10.6',
-        sharedState: RM_STATE_SCHEMA
+        version: '2026.08.25.1',
+        sharedState: RM_STATE_SCHEMA,
+        alexCalendarConfigured: !!rmCalendarIds_().alex
       };
     }
 
@@ -247,6 +249,16 @@ function rmCalendarParseBody_(e) {
   return parsed && parsed.payload ? parsed.payload : parsed;
 }
 
+function rmCalendarIds_() {
+  const ids = {};
+  Object.keys(RM_CALENDAR_IDS).forEach(function(id) {
+    ids[id] = RM_CALENDAR_IDS[id];
+  });
+  const alexId = String(PropertiesService.getScriptProperties().getProperty(RM_ALEX_CALENDAR_ID_KEY) || '').trim();
+  if (alexId) ids.alex = alexId;
+  return ids;
+}
+
 function rmCalendarBuildBusy_(body) {
   const now = new Date();
   const from = rmCalendarParseDate_(body.from) || new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -258,8 +270,9 @@ function rmCalendarBuildBusy_(body) {
   }
 
   const instructors = {};
-  Object.keys(RM_CALENDAR_IDS).forEach(function(id) {
-    const cal = CalendarApp.getCalendarById(RM_CALENDAR_IDS[id]);
+  const calendarIds = rmCalendarIds_();
+  Object.keys(calendarIds).forEach(function(id) {
+    const cal = CalendarApp.getCalendarById(calendarIds[id]);
     if (!cal) throw new Error('Calendar unavailable: ' + id);
     const events = cal.getEvents(from, to);
     const busy = [];
