@@ -219,7 +219,7 @@ body.drag-selecting .time-chip{transition:none}
     <div class="card">
       <div class="card-title">학생 기본 정보</div>
       <div class="form-row col2">
-        <div class="form-group"><label>학생 이름 *</label><input type="text" id="s-name" placeholder="예: 김민지"></div>
+        <div class="form-group"><label>학생 이름 *</label><input type="text" id="s-name" placeholder="예: 김민지"><div style="font-size:11px;color:var(--muted);margin-top:5px">이름+전화번호 한 번에 입력 가능 · 자동 분리</div></div>
         <div class="form-group"><label>전화번호 *</label><input type="text" id="s-phone" placeholder="예: 010-1234-5678"></div>
       </div>
       <div class="form-row col2">
@@ -332,7 +332,7 @@ body.drag-selecting .time-chip{transition:none}
     </div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <button class="btn btn-ghost" onclick="goNoSchedule()" style="font-size:12px">📝 일정 없이 메세지만 생성</button>
+      <button class="btn btn-ghost" onclick="goNoSchedule()" style="font-size:12px">📝 일정·학생정보 없이 메세지만 생성</button>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-accent" onclick="goDirectScheduleFromStep1()" style="font-size:12px">✍️ 입력한 일정으로 바로 생성</button>
         <button class="btn btn-primary" id="step1-next-btn" onclick="goNextFromStep1()">일정 추천 받기 →</button>
@@ -537,17 +537,17 @@ body.drag-selecting .time-chip{transition:none}
   <div class="sec-title">설정</div>
   <div class="sec-sub">구글 캘린더 연동 및 앱 설정</div>
   <div class="card">
-    <div class="card-title">🤖 AI 분석 — Anthropic API Key</div>
-    <div class="notice">캘린더 스크린샷 AI 분석 기능을 사용하려면 Anthropic API Key가 필요합니다.<br>발급: <b>console.anthropic.com</b> → API Keys → Create</div>
+    <div class="card-title">🤖 AI 분석 — OpenAI API Key</div>
+    <div class="notice">캘린더 스크린샷 AI 분석 기능은 GPT를 사용합니다.<br>발급: <b>platform.openai.com</b> → API Keys → Create new secret key</div>
     <div class="form-row col2" style="margin-top:12px">
       <div class="form-group">
-        <label>Anthropic API Key</label>
-        <input type="password" id="cfg-anthropic-key" placeholder="sk-ant-..." autocomplete="off">
+        <label>OpenAI API Key</label>
+        <input type="password" id="cfg-openai-key" placeholder="sk-..." autocomplete="off">
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
-      <button class="btn btn-primary btn-sm" onclick="saveAnthropicKey()">저장</button>
-      <span id="anthropic-key-status" style="font-size:12px;color:var(--muted)"></span>
+      <button class="btn btn-primary btn-sm" onclick="saveOpenAIKey()">저장</button>
+      <span id="openai-key-status" style="font-size:12px;color:var(--muted)"></span>
     </div>
   </div>
   <div class="card">
@@ -686,7 +686,7 @@ function doLogin(){
     ensureFrequencyOptions();
     renderInsGrid();
     initRangeSelector();
-    initAnthropicKeyDisplay();
+    initOpenAIKeyDisplay();
     initStudentDbFields();
   } else {
     document.getElementById('loginErr').style.display='block';
@@ -720,7 +720,7 @@ function showPage(id,btn){
   if(id==='instructors' && typeof renderInsGrid==='function') renderInsGrid();
   if(id==='settings'){
     if(typeof initRangeSelector==='function') initRangeSelector();
-    if(typeof initAnthropicKeyDisplay==='function') initAnthropicKeyDisplay();
+    if(typeof initOpenAIKeyDisplay==='function') initOpenAIKeyDisplay();
   }
 }
 
@@ -1340,9 +1340,6 @@ function syncFlexSlot2Select(val){
 }
 // 일정없이 메세지 생성
 function goNoSchedule(){
-  const name=document.getElementById('s-name').value.trim();
-  const phone=document.getElementById('s-phone').value.trim();
-  if(!name||!phone)return alert('학생 이름과 전화번호는 필수입니다.');
   const directIds=Array.from(document.querySelectorAll('#s-instructor-direct input:checked')).map(i=>i.value);
   const ins=directIds.length>0?instructors.find(i=>i.id===directIds[0]):instructors[0];
   if(!ins)return alert('강사를 먼저 선택해주세요.');
@@ -2251,8 +2248,9 @@ function fnsv(id,fallback){
 }
 
 function generateFlexNoScheduleMessages(){
-  const name=document.getElementById('s-name').value.trim();
-  const phone=document.getElementById('s-phone').value.trim();
+  const name=document.getElementById('s-name').value.trim()||'[학생명]';
+  const phone=document.getElementById('s-phone').value.trim()||'[연락처]';
+  const recipient=name==='[학생명]'?'학생':name;
   const detail=document.getElementById('s-detail').value.trim();
   if(!selectedSlot)return;
   const ins=selectedSlot.entries[0].instructor;
@@ -2280,9 +2278,9 @@ ${detail||'(상세정보 없음)'}`;
 
   const msgs=[
     {label:'① 강사 1차 안내',type:'ins',to:ins.name,body:msg1},
-    {label:'② 학생 확정 — 수업일정',type:'stu',to:name,body:msg3},
-    {label:'③ 학생 확정 — 강사 프로필',type:'stu',to:name,body:ins.profile},
-    {label:'④ 학생 확정 — 공통 이미지',type:'stu',to:name,body:'📎 공통 안내 이미지를 카카오톡에서 별도 첨부해주세요.'},
+    {label:'② 학생 확정 — 수업일정',type:'stu',to:recipient,body:msg3},
+    {label:'③ 학생 확정 — 강사 프로필',type:'stu',to:recipient,body:ins.profile},
+    {label:'④ 학생 확정 — 공통 이미지',type:'stu',to:recipient,body:'📎 공통 안내 이미지를 카카오톡에서 별도 첨부해주세요.'},
     {label:'⑤ 강사 확정 메세지',type:'ins',to:ins.name,body:msg6},
   ];
   const c=document.getElementById('messagesOutput'); c.innerHTML='';
@@ -2339,8 +2337,9 @@ function nsv(id,fallback){
 }
 
 function generateNoScheduleMessages(){
-  const name=document.getElementById('s-name').value.trim();
-  const phone=document.getElementById('s-phone').value.trim();
+  const name=document.getElementById('s-name').value.trim()||'[학생명]';
+  const phone=document.getElementById('s-phone').value.trim()||'[연락처]';
+  const recipient=name==='[학생명]'?'학생':name;
   const detail=document.getElementById('s-detail').value.trim();
   const ins=selectedSlot.entries[0].instructor;
 
@@ -2378,9 +2377,9 @@ ${detail||'(상세정보 없음)'}`;
 
   const msgs=[
     {label:'① 강사 1차 안내',type:'ins',to:ins.name,body:msg1},
-    {label:'② 학생 확정 — 수업일정',type:'stu',to:name,body:msg3},
-    {label:'③ 학생 확정 — 강사 프로필',type:'stu',to:name,body:ins.profile},
-    {label:'④ 학생 확정 — 공통 이미지',type:'stu',to:name,body:'📎 공통 안내 이미지를 카카오톡에서 별도 첨부해주세요.'},
+    {label:'② 학생 확정 — 수업일정',type:'stu',to:recipient,body:msg3},
+    {label:'③ 학생 확정 — 강사 프로필',type:'stu',to:recipient,body:ins.profile},
+    {label:'④ 학생 확정 — 공통 이미지',type:'stu',to:recipient,body:'📎 공통 안내 이미지를 카카오톡에서 별도 첨부해주세요.'},
     {label:'⑤ 강사 확정 메세지',type:'ins',to:ins.name,body:msg6},
   ];
   const c=document.getElementById('messagesOutput'); c.innerHTML='';
@@ -2798,8 +2797,8 @@ async function runBothFind(){
 async function runFindSlots(){
   resetSlotBatchSearch();
   if(pastedImages.length===0){alert('스크린샷을 먼저 추가해주세요.');return;}
-  const key=getAnthropicKey();
-  if(!key){alert('설정 탭에서 Anthropic API Key를 먼저 입력해주세요.');return;}
+  const key=getOpenAIKey();
+  if(!key){alert('설정 탭에서 OpenAI API Key를 먼저 입력해주세요.');return;}
   const label=document.getElementById('aiUploadLabel');
   label.textContent='⏳ AI 분석 중...';
   document.getElementById('slotResults').innerHTML='<div class="empty">AI 분석 중...<br>이미지는 축소 처리되고, 추천 조합은 메모리 보호 모드로 계산됩니다.</div>';
@@ -2836,32 +2835,31 @@ function renderAITrustWarning(message){
       '<div class="empty" style="padding:28px">스크린샷만으로 기존 수업을 안정적으로 판독하지 못했습니다.<br>캘린더 영역을 더 크게 잘라 다시 넣거나, 구글/아웃룩 ICS 연동 또는 수동 일정 입력을 사용해주세요.</div>';
   }
 }
-async function callAnthropicCalendarOCR(key, contentArr, model){
-  const resp=await fetch('https://api.anthropic.com/v1/messages',{
+async function callOpenAICalendarOCR(key, contentArr, model){
+  const resp=await fetch('https://api.openai.com/v1/responses',{
     method:'POST',
     headers:{
       'Content-Type':'application/json',
-      'x-api-key':key,
-      'anthropic-version':'2023-06-01',
-      'anthropic-dangerous-direct-browser-access':'true'
+      'Authorization':'Bearer '+key
     },
     body:JSON.stringify({
       model,
-      max_tokens:1800,
-      temperature:0,
-      messages:[{role:'user',content:contentArr}]
+      store:false,
+      max_output_tokens:1800,
+      input:[{role:'user',content:contentArr}]
     })
   });
   const data=await resp.json().catch(()=>({}));
   if(!resp.ok||data.error){
-    throw new Error((data.error&&data.error.message)||('Anthropic API 오류: HTTP '+resp.status));
+    throw new Error((data.error&&data.error.message)||('OpenAI API 오류: HTTP '+resp.status));
   }
-  return data.content?.filter(c=>c.type==='text').map(c=>c.text).join('\n')||'';
+  if(data.output_text)return data.output_text;
+  return (data.output||[]).flatMap(item=>item.content||[]).filter(c=>c.type==='output_text').map(c=>c.text||'').join('\n');
 }
 
 // AI 분석 → icsCache 주입 공통 함수
 async function runAIForCache(images, statusEl){
-  const key=getAnthropicKey();
+  const key=getOpenAIKey();
   const empty={freeGroups:[],busyCount:0,rawText:'',calendarHasEvents:null,confidence:null,reliable:false};
   if(!key)return empty;
   try{
@@ -2871,13 +2869,13 @@ async function runAIForCache(images, statusEl){
     }
     const contentArr=[];
     images.forEach(img=>{
-      contentArr.push({type:'image',source:{type:'base64',media_type:img.mediaType,data:img.b64}});
+      contentArr.push({type:'input_image',image_url:'data:'+img.mediaType+';base64,'+img.b64,detail:'high'});
     });
     const insNames=instructors.map(i=>i.name).join(', ');
     const targetIds=getDirectInstructorIds();
     const targetNames=targetIds.length?instructors.filter(i=>targetIds.includes(i.id)).map(i=>i.name).join(', '):'미지정';
     const requestedSummary=Object.entries(getDayTimeMap()).map(([d,ts])=>d+'요일 '+(ts.length?ts.join(', '):'시간 미지정')).join(' / ')||'미지정';
-    contentArr.push({type:'text',text:
+    contentArr.push({type:'input_text',text:
       '당신은 라이언멤버스 운영팀의 캘린더 판독 보조자입니다. 첨부된 캘린더 스크린샷 '+images.length+'장을 읽고, 강사별 기존 수업(busy)을 추출하세요. free는 확실할 때만 보조적으로 넣고, 추측하지 마세요. '+
       '강사 이름 목록: '+insNames+'. 학생이 선택한 강사: '+targetNames+'. 학생 희망 시간: '+requestedSummary+'. '+
       '색상 범례나 캘린더 제목/일정명을 근거로 강사를 매칭하세요. 이름이 불확실하면 해당 일정을 넣지 마세요. '+
@@ -2887,27 +2885,8 @@ async function runAIForCache(images, statusEl){
       '운영 규칙은 AI가 결정하지 않습니다. AI는 판독 가능한 기존 수업(busy) 원자료 추출에 집중하세요. 추천 엔진이 이후 강사별 가능일정, 연강 최대 4시간, 기존 수업 전후 배치, 요일별 같은 시간 배치를 계산합니다.'
     });
 
-    const resp=await fetch('https://api.anthropic.com/v1/messages',{
-      method:'POST',
-      headers:{
-        'Content-Type':'application/json',
-        'x-api-key':key,
-        'anthropic-version':'2023-06-01',
-        'anthropic-dangerous-direct-browser-access':'true'
-      },
-      body:JSON.stringify({
-        model:'claude-haiku-4-5',
-        max_tokens:1200,
-        temperature:0,
-        messages:[{role:'user',content:contentArr}]
-      })
-    });
-    const data=await resp.json().catch(()=>({}));
-    if(!resp.ok||data.error){
-      throw new Error((data.error&&data.error.message)||('Anthropic API 오류: HTTP '+resp.status));
-    }
-    const text=data.content?.filter(c=>c.type==='text').map(c=>c.text).join('\n')||'';
-    const parsed=parseClaudeJSON(text);
+    const text=await callOpenAICalendarOCR(key,contentArr,'gpt-5-mini');
+    const parsed=parseAIJSON(text);
 
     let busyCount=0;
     let freeGroups=[];
@@ -2969,11 +2948,11 @@ async function runAIForCache(images, statusEl){
   }
 }
 
-function parseClaudeJSON(text){
+function parseAIJSON(text){
   const cleaned=String(text||'').replace(/```json|```/g,'').trim();
   try{return JSON.parse(cleaned);}catch(_){/* fall through */}
   const start=cleaned.indexOf('{');
-  if(start<0)throw new Error('Claude 응답에서 JSON을 찾지 못했습니다.');
+  if(start<0)throw new Error('GPT 응답에서 JSON을 찾지 못했습니다.');
   let depth=0,inString=false,esc=false;
   for(let i=start;i<cleaned.length;i++){
     const ch=cleaned[i];
@@ -3055,8 +3034,8 @@ function buildAISuggestionsFromFreeGroups(freeGroups){
 
 // ── AI CALENDAR ANALYSIS
 
-function getAnthropicKey(){
-  return localStorage.getItem('rm_anthropic_key')||'';
+function getOpenAIKey(){
+  return localStorage.getItem('rm_openai_key')||'';
 }
 
 // 전역 paste 이벤트: STEP 2 활성화 상태에서 Ctrl+V 감지
@@ -3192,21 +3171,21 @@ function clearAIImages(){
 
 // runAIAnalysis → runFindSlots로 통합
 async function runAIAnalysis(){ await runFindSlots(); }
-function saveAnthropicKey(){
-  const key=document.getElementById('cfg-anthropic-key').value.trim();
+function saveOpenAIKey(){
+  const key=document.getElementById('cfg-openai-key').value.trim();
   if(!key){alert('API Key를 입력해주세요.');return;}
-  if(!key.startsWith('sk-ant-')){alert('올바른 Anthropic API Key 형식이 아닙니다. sk-ant- 로 시작해야 합니다.');return;}
-  localStorage.setItem('rm_anthropic_key',key);
-  const st=document.getElementById('anthropic-key-status');
+  if(!key.startsWith('sk-')){alert('올바른 OpenAI API Key 형식이 아닙니다. sk- 로 시작해야 합니다.');return;}
+  localStorage.setItem('rm_openai_key',key);
+  const st=document.getElementById('openai-key-status');
   st.textContent='✅ 저장됨 ('+key.slice(0,12)+'***)';
   st.style.color='var(--success)';
 }
-function initAnthropicKeyDisplay(){
-  const key=getAnthropicKey();
+function initOpenAIKeyDisplay(){
+  const key=getOpenAIKey();
   if(key){
-    const inp=document.getElementById('cfg-anthropic-key');
+    const inp=document.getElementById('cfg-openai-key');
     if(inp)inp.placeholder=key.slice(0,12)+'*** (저장됨)';
-    const st=document.getElementById('anthropic-key-status');
+    const st=document.getElementById('openai-key-status');
     if(st){st.textContent='✅ API Key 저장됨';st.style.color='var(--success)';}
   }
 }

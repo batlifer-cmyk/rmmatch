@@ -1,8 +1,7 @@
 (function(){
 'use strict';
-// `claude-haiku-4-5` is a current Anthropic API alias. Keep the legacy scheduler's
-// configured model unchanged; this patch only hardens how screenshot busy slots
-// are fed into the scheduling engine.
+// Keep screenshot-detected busy slots conservative when feeding GPT output into
+// the scheduling engine.
 if(typeof runAIForCache==='function'){
   const originalRunAIForCache=runAIForCache;
   runAIForCache=async function(){
