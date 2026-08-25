@@ -1,10 +1,10 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.2';
+const VERSION='2026.08.25.4';
 const ALEX_DEFAULT={
   id:'alex',
-  name:'Alex',
+  name:'Alex Lee',
   days:['월','화','수','목','금','토','일'],
   times:['07:00','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00'],
   dayTimes:{},
@@ -13,7 +13,7 @@ const ALEX_DEFAULT={
   calId:'',
   active:true,
   calendarSourceLabel:'RM 알렉스 (RMHQ 원본)',
-  profile:'담당파트너\nAlex'
+  profile:'담당파트너\nAlex Lee'
 };
 
 function cloneDefault(){return JSON.parse(JSON.stringify(ALEX_DEFAULT));}
@@ -33,6 +33,7 @@ function ensureAlex(){
       instructors.push(alex);
       changed=true;
     }else{
+      if(alex.name!=='Alex Lee'){alex.name='Alex Lee';changed=true;}
       if(!alex.calendarSourceLabel){alex.calendarSourceLabel=ALEX_DEFAULT.calendarSourceLabel;changed=true;}
       if(alex.active===undefined){alex.active=true;changed=true;}
       if(!alex.dayTimes||typeof alex.dayTimes!=='object'){alex.dayTimes={};changed=true;}

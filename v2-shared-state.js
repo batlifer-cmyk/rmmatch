@@ -1,13 +1,23 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.3';
+const VERSION='2026.08.25.4';
 const DEFAULT_ENDPOINT='https://script.google.com/macros/s/AKfycbwGu-XsnJnphpLRzP_k--f4H2FM8-SegNP-Y9pCIaqWOhj31E1IcvdMD8q3b-9qORUh/exec';
 const STATUS_TIMEOUT_MS=5000;
 const LOGIN_STATUS_TIMEOUT_MS=1200;
 const STATUS_CACHE_MS=60000;
 const RETRY_MS=15000;
 const state={proof:'',pendingProof:'',revision:0,ready:false,remoteApplied:false,supported:null,suppress:false,syncTimer:null,lastError:'',statusData:null,statusAt:0,statusPromise:null,retryTimer:null,backgroundTimer:null,savePromise:null};
+const CANONICAL_INSTRUCTOR_NAMES=Object.freeze({
+  matthew:'Matthew Moon',paul:'Paul Oh',david:'David Park',jenna:'Jenna Kim',
+  campbell:'Campbell Soutter',dean:'Dean Jeong',alex:'Alex Lee'
+});
+
+function instructorDisplayName(id,name){return CANONICAL_INSTRUCTOR_NAMES[String(id||'')]||String(name||id||'');}
+function normalizeRuntimeInstructorNames(){
+  if(!Array.isArray(instructors))return;
+  instructors.forEach(ins=>{if(ins&&ins.id)ins.name=instructorDisplayName(ins.id,ins.name);});
+}
 
 function endpoint(){
   try{const a=window.__RMV2_APPS_SCRIPT__;if(a&&typeof a.endpoint==='function'&&a.endpoint())return a.endpoint();}catch(_){ }
@@ -31,7 +41,7 @@ async function sha256(text){
 }
 function compactInstructors(){
   return (Array.isArray(instructors)?instructors:[]).map(ins=>({
-    id:String(ins.id||''),name:String(ins.name||ins.id||'').slice(0,80),days:Array.isArray(ins.days)?ins.days.slice(0,7):[],times:Array.isArray(ins.times)?ins.times.slice(0,32):[],
+    id:String(ins.id||''),name:instructorDisplayName(ins.id,ins.name).slice(0,80),days:Array.isArray(ins.days)?ins.days.slice(0,7):[],times:Array.isArray(ins.times)?ins.times.slice(0,32):[],
     dayTimes:ins.dayTimes&&typeof ins.dayTimes==='object'?JSON.parse(JSON.stringify(ins.dayTimes)):{},
     subjects:Array.isArray(ins.subjects)?ins.subjects.slice(0,32):[],maxConsec:Number(ins.maxConsec)||4,active:ins.active!==false,
     calendarManaged:ins.calendarManaged===true
@@ -42,11 +52,11 @@ function applyConfig(rows){
   const byId=new Map(rows.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
   rows.forEach(x=>{
     if(!x||!x.id||instructors.some(ins=>String(ins&&ins.id)===String(x.id)))return;
-    const name=String(x.name||x.id);
+    const name=instructorDisplayName(x.id,x.name);
     instructors.push({id:String(x.id),name,days:[],times:[],dayTimes:{},subjects:[],maxConsec:4,calId:'',profile:'담당파트너\n'+name,active:true,calendarManaged:x.calendarManaged===true});
   });
   instructors.forEach(ins=>{const x=byId.get(String(ins.id));if(!x)return;
-    if(x.name)ins.name=String(x.name);
+    ins.name=instructorDisplayName(ins.id,x.name||ins.name);
     if(Array.isArray(x.days))ins.days=x.days.slice();if(Array.isArray(x.times))ins.times=x.times.slice();
     if(x.dayTimes&&typeof x.dayTimes==='object')ins.dayTimes=JSON.parse(JSON.stringify(x.dayTimes));
     if(Array.isArray(x.subjects))ins.subjects=x.subjects.slice();if(Number.isFinite(Number(x.maxConsec)))ins.maxConsec=Number(x.maxConsec);
@@ -190,6 +200,13 @@ function queueRemoteSave(){
 }
 const originalSaveData=typeof saveData==='function'?saveData:null;
 if(originalSaveData)saveData=function(){originalSaveData();queueRemoteSave();};
+
+const originalLoadData=typeof loadData==='function'?loadData:null;
+if(originalLoadData)loadData=function(){
+  const result=originalLoadData.apply(this,arguments);
+  normalizeRuntimeInstructorNames();
+  return result;
+};
 
 const originalSaveInstructor=typeof saveInstructor==='function'?saveInstructor:null;
 if(originalSaveInstructor)saveInstructor=function(){

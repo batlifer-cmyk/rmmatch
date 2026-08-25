@@ -11,6 +11,7 @@
 body{font-family:'Noto Sans KR',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
 #loginScreen{position:fixed;inset:0;background:var(--border);display:flex;align-items:center;justify-content:center;z-index:1000}
 .login-box{background:#fff;padding:48px 40px;width:320px;border-radius:4px}
+.login-logo{display:block;width:210px;max-width:100%;height:auto;margin:0 auto 24px}
 .login-box h1{font-size:22px;font-weight:700;margin-bottom:6px}
 .login-box p{font-size:13px;color:var(--muted);margin-bottom:28px}
 .login-box input{width:100%;padding:12px 14px;border:1.5px solid #ddd;border-radius:3px;font-size:15px;font-family:'DM Mono',monospace;margin-bottom:12px;outline:none}
@@ -18,7 +19,9 @@ body{font-family:'Noto Sans KR',sans-serif;background:var(--bg);color:var(--text
 .login-box button{width:100%;padding:13px;background:var(--border);color:#fff;border:none;border-radius:3px;font-size:14px;font-weight:500;cursor:pointer;font-family:'Noto Sans KR',sans-serif}
 .login-err{font-size:12px;color:var(--danger);margin-top:8px;display:none}
 header{background:var(--border);color:#fff;padding:0 32px;height:56px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
-header h1{font-size:16px;font-weight:500;letter-spacing:1px}
+.header-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.header-brand img{display:block;width:146px;height:auto;max-height:38px;object-fit:contain}
+.header-brand span{font-size:12px;color:rgba(255,255,255,.62);white-space:nowrap}
 header nav{display:flex;gap:4px}
 header nav button{padding:7px 16px;border:none;border-radius:3px;background:transparent;color:rgba(255,255,255,.6);font-size:13px;cursor:pointer;font-family:'Noto Sans KR',sans-serif;transition:all .15s}
 header nav button.active,header nav button:hover{background:rgba(255,255,255,.15);color:#fff}
@@ -94,7 +97,8 @@ header nav button.active,header nav button:hover{background:rgba(255,255,255,.15
 .gcal-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:4px;font-size:13px;margin-bottom:16px;background:#fce4ec;color:#c62828}
 .gcal-bar .dot{width:8px;height:8px;border-radius:50%;background:var(--danger)}
 .notice{background:#fff8e1;border-left:3px solid #f9a825;padding:12px 16px;font-size:13px;border-radius:0 4px 4px 0;margin-bottom:16px}
-.sec-title{font-size:18px;font-weight:700;margin-bottom:6px}
+.sec-title{font-size:18px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:16px}
+.sec-title::after{content:"";display:block;width:112px;height:28px;margin-left:auto;background:url('assets/brand/ryan-members-logo-black.png') center/contain no-repeat;opacity:.34;flex:0 0 auto}
 .sec-sub{font-size:13px;color:var(--muted);margin-bottom:24px}
 .empty{text-align:center;padding:48px;color:var(--muted);font-size:14px}
 .mt16{margin-top:16px}
@@ -158,6 +162,7 @@ header nav button.active,header nav button:hover{background:rgba(255,255,255,.15
 .btn:disabled{opacity:.45;cursor:not-allowed}
 body.drag-selecting{cursor:grabbing}
 body.drag-selecting .time-chip{transition:none}
+@media(max-width:640px){header{padding:0 14px}.header-brand img{width:112px}.header-brand span{display:none}header nav button{padding:7px 9px;font-size:12px}.page{padding:22px 14px}.sec-title::after{width:82px;height:24px}.login-box{width:min(320px,calc(100vw - 32px));padding:40px 28px}}
 
 .slot-group{border:1.5px solid #e0e0e0;border-radius:6px;margin:10px 0 12px;background:#fff;overflow:hidden}
 .slot-group[open]{box-shadow:0 2px 10px rgba(0,0,0,.04)}
@@ -179,6 +184,7 @@ body.drag-selecting .time-chip{transition:none}
 
 <div id="loginScreen">
   <div class="login-box">
+    <img class="login-logo" src="assets/brand/ryan-members-logo-black.png" alt="Ryan Members">
     <h1>RM Scheduler</h1>
     <p>라이언멤버스 행정팀 전용</p>
     <input type="password" id="pwInput" placeholder="비밀번호 입력" onkeydown="if(event.key==='Enter')doLogin()">
@@ -188,7 +194,7 @@ body.drag-selecting .time-chip{transition:none}
 </div>
 
 <header>
-  <h1>RM SCHEDULER</h1>
+  <div class="header-brand"><img src="assets/brand/ryan-members-logo-white.png" alt="Ryan Members"><span>운영팀 Scheduler</span></div>
   <nav>
     <button class="active" onclick="showPage('scheduling',this)">📅 스케쥴링</button>
     <button onclick="showPage('instructors',this)">👤 강사 설정</button>

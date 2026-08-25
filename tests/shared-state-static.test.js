@@ -8,6 +8,8 @@ const usability = fs.readFileSync(path.join(root, 'v2-usability.js'), 'utf8');
 const instructorAdmin = fs.readFileSync(path.join(root, 'v2-instructor-admin.js'), 'utf8');
 const alex = fs.readFileSync(path.join(root, 'v2-alex.js'), 'utf8');
 const appScript = fs.readFileSync(path.join(root, 'apps-script', 'RM_Calendar_API.gs'), 'utf8');
+const legacy = fs.readFileSync(path.join(root, 'legacy.html'), 'utf8');
+const shell = fs.readFileSync(path.join(root, 'scheduler-v2.html'), 'utf8');
 
 assert.doesNotThrow(() => new Function(shared), 'v2-shared-state.js should parse as browser JavaScript');
 assert.doesNotThrow(() => new Function(usability), 'v2-usability.js should parse as browser JavaScript');
@@ -42,6 +44,11 @@ assert(!shared.includes('originalChangePw()'), 'shared password change must not 
 assert(!shared.includes('originalDoLogin()'), 'shared login must not fall back to legacy localStorage password auth');
 assert(shared.includes('clearLocalPassword()'), 'shared login should clear legacy browser-local password state');
 assert(shared.includes('state.password'), 'shared password change should use the central password endpoint');
+[
+  'Matthew Moon','Paul Oh','David Park','Jenna Kim','Campbell Soutter','Dean Jeong','Alex Lee'
+].forEach(name => assert(shared.includes(name), `canonical instructor display name should include ${name}`));
+assert(shared.includes('instructorDisplayName(ins.id,ins.name)'), 'central saves should use canonical instructor display names');
+assert(shared.includes('normalizeRuntimeInstructorNames()'), 'local fallback loads should also restore canonical instructor names');
 assert(usability.includes('isInstructorActive'), 'usability patch should define instructor active handling');
 assert(usability.includes('active=!!active.checked'), 'instructor modal should save active state');
 assert(usability.includes('originalComputeSlots'), 'inactive instructors should be filtered from slot results');
@@ -60,11 +67,16 @@ assert(appScript.includes('RM_DYNAMIC_CALENDAR_IDS_KEY'), 'Apps Script should pe
 assert(appScript.includes('CalendarApp.getCalendarById(calendarId)'), 'new calendar access should be validated before registration');
 assert(appScript.includes("alex: '873d4b1d3eadbc87497a7c4eb8fd59e97e8431883b65ebb8ed737811ec524c22@group.calendar.google.com'"), 'Apps Script should read Alex BUSY from the RMHQ calendar');
 assert(alex.includes("active:true"), 'Alex should be active by default after onboarding');
+assert(alex.includes("name:'Alex Lee'"), 'Alex should use the full display name Alex Lee');
 assert(alex.includes("'키즈'"), 'Alex should be configured for every scheduler subject');
 assert(alex.includes("'07:00'") && alex.includes("'21:00'"), 'Alex should be configured for all scheduler times');
 
 assert(appScript.includes('ev.isAllDayEvent()'), 'all-day availability notes must not be BUSY');
 assert(appScript.includes('CalendarApp.EventTransparency.TRANSPARENT'), 'transparent availability notes must not be BUSY');
+assert(fs.existsSync(path.join(root, 'assets', 'brand', 'ryan-members-logo-white.png')), 'white RM logo asset should exist');
+assert(fs.existsSync(path.join(root, 'assets', 'brand', 'ryan-members-logo-black.png')), 'black RM logo asset should exist');
+assert(legacy.includes('login-logo') && legacy.includes('header-brand'), 'RM logo should appear on login and app header');
+assert(shell.includes('ryan-members-logo-white.png'), 'RM logo should appear in the v2 shell header');
 const busyPushStart = appScript.indexOf('busy.push({');
 const busyPushEnd = appScript.indexOf('});', busyPushStart);
 assert(busyPushStart >= 0 && busyPushEnd > busyPushStart, 'busy.push payload should be present');
