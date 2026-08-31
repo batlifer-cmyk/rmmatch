@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.3';
+const VERSION='2026.08.26.1';
 const ENDPOINT_KEY='rm_calendar_apps_script_url';
 const DEFAULT_ENDPOINT='https://script.google.com/macros/s/AKfycbwGu-XsnJnphpLRzP_k--f4H2FM8-SegNP-Y9pCIaqWOhj31E1IcvdMD8q3b-9qORUh/exec';
 const LEGACY_ENDPOINTS=new Set([
@@ -53,7 +53,17 @@ async function fetchAll(force){
   state.promise=(async()=>{try{const data=await jsonp(endpoint(),18000);if(!data||data.ok!==true||data.schema!=='rm-calendar-live-v1'||!data.instructors)throw new Error(data&&data.message||'Apps Script 응답 형식 오류');state.data=data;state.fetchedAt=Date.now();state.error='';renderStatus();return data;}catch(e){state.error=e&&e.message||String(e);renderStatus();throw e;}finally{state.promise=null;}})();
   return state.promise;
 }
-async function slotsFor(id,force){const data=await fetchAll(!!force);if(!Object.prototype.hasOwnProperty.call(data.instructors,id))throw new Error('강사 일정 없음: '+id);return (Array.isArray(data.instructors[id])?data.instructors[id]:[]).map(slotFromRow).filter(Boolean);}
+function sourceStatusFor(id){
+  const d=state.data&&state.data.diagnostics&&state.data.diagnostics[id];
+  return d||null;
+}
+async function slotsFor(id,force){
+  const data=await fetchAll(!!force);
+  if(data.errors&&data.errors[id])throw new Error(data.errors[id]);
+  if(data.diagnostics&&data.diagnostics[id]&&data.diagnostics[id].ok===false)throw new Error(data.diagnostics[id].error||'강사 일정 조회 실패: '+id);
+  if(!Object.prototype.hasOwnProperty.call(data.instructors,id))throw new Error('강사 일정 없음: '+id);
+  return (Array.isArray(data.instructors[id])?data.instructors[id]:[]).map(slotFromRow).filter(Boolean);
+}
 async function test(){await fetchAll(true);return true;}
 function renderStatus(err){
   const el=document.getElementById('rm-apps-status');if(!el)return;const msg=err||state.error;
@@ -65,12 +75,12 @@ function renderStatus(err){
 function injectUi(){
   const page=document.getElementById('page-settings');if(!page||document.getElementById('rmAppsScriptCard'))return;
   const card=document.createElement('div');card.id='rmAppsScriptCard';card.className='card';
-  card.innerHTML='<div class="card-title">Google Calendar · RMHQ Apps Script</div><div class="notice"><b>기본 실시간 소스</b>입니다. 스케줄링할 때 RMHQ 권한으로 중앙 등록된 강사 원본 캘린더를 읽고 학생명 없이 BUSY 시간만 반환합니다.</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><button id="rm-apps-test" class="btn btn-primary btn-sm">실시간 연결 테스트</button><span id="rm-apps-status" style="font-size:12px"></span></div>';
+  card.innerHTML='<div class="card-title">Google Calendar · RMHQ Apps Script</div><div class="notice"><b>기본 실시간 소스</b>입니다. 스케줄링할 때 RMHQ 권한으로 중앙 등록된 강사 원본 캘린더를 읽고 학생명 없이 BUSY 시간만 반환합니다. Paul은 RM 폴과 Paul Apple Calendar BUSY를 서버에서 합쳐 확인합니다.</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><button id="rm-apps-test" class="btn btn-primary btn-sm">실시간 연결 테스트</button><span id="rm-apps-status" style="font-size:12px"></span></div>';
   const anchor=document.getElementById('rmv2Safety')||page.querySelector('.sec-sub');if(anchor)anchor.insertAdjacentElement('afterend',card);else page.prepend(card);
   card.querySelector('#rm-apps-test').onclick=async()=>{try{await test();renderStatus();if(typeof testAllICS==='function')await testAllICS();}catch(e){renderStatus(e.message||String(e));}};renderStatus();
 }
 
 injectUi();
-window.__RMV2_APPS_SCRIPT__={version:VERSION,state,endpoint,saveEndpoint,configured,fetchAll,slotsFor,test};
+window.__RMV2_APPS_SCRIPT__={version:VERSION,state,endpoint,saveEndpoint,configured,fetchAll,slotsFor,sourceStatusFor,test};
 try{parent.postMessage({type:'rmv2-apps-script-ready',appsScript:{version:VERSION,configured:configured()}},location.origin);}catch(_){ }
 })();

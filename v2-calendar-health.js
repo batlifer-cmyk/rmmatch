@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.3';
+const VERSION='2026.08.26.1';
 const CANONICAL=new Set(['matthew','david','paul','jenna','dean','alex']);
 let lastHealth=null;
 

@@ -32,6 +32,8 @@ assert(/dean\.days=\[[^\]]+,[^\]]+\]/.test(files['v2-calendar.js']), 'Dean weeke
 assert(files['v2-calendar.js'].includes("dean.times=['17:00','18:00','19:00','20:00','21:00']"), 'Dean online evening hours should stay reflected');
 
 assert(files['v2-live-refresh.js'].includes('apps-script-live-failed'), 'Apps Script live failures should be tracked');
+assert(files['v2-live-refresh.js'].includes("ins.id==='paul'"), 'Paul multi-calendar failures must not fall back to single Google-only reads');
+assert(files['v2-live-refresh.js'].includes('multi-calendar-failed'), 'Paul multi-calendar failures should be marked explicitly');
 assert(files['v2-live-refresh.js'].includes('markUnavailable(ins.id,true)'), 'calendar failures should mark instructor unavailable');
 assert(files['v2-live-refresh.js'].includes('ins.calendarManaged!==true'), 'centrally added instructors should use Apps Script live BUSY');
 assert(files['v2-calendar-health.js'].includes('ins.calendarManaged===true'), 'centrally added instructors should be included in preflight health checks');

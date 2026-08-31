@@ -7,6 +7,8 @@ const RM_CALENDAR_IDS = Object.freeze({
   dean: '2f1dff2664bb6fd9c5de5bf31aa0dbc87e680ae675fc474302f975a78b39bf64@group.calendar.google.com',
   alex: '873d4b1d3eadbc87497a7c4eb8fd59e97e8431883b65ebb8ed737811ec524c22@group.calendar.google.com'
 });
+const RM_MULTI_CALENDAR_VERSION = 'RM Scheduler Multi-Calendar v1';
+const RM_PAUL_ICS_URL_KEY = 'RM_PAUL_ICS_URL';
 const RM_ALEX_CALENDAR_ID_KEY = 'RM_ALEX_CALENDAR_ID';
 const RM_DYNAMIC_CALENDAR_IDS_KEY = 'RM_DYNAMIC_CALENDAR_IDS';
 
@@ -52,7 +54,8 @@ function doGet(e) {
       result = {
         ok: true,
         service: 'rm-calendar-busy',
-        version: '2026.08.25.3',
+        version: '2026.08.26.1',
+        calendarVersion: RM_MULTI_CALENDAR_VERSION,
         sharedState: RM_STATE_SCHEMA,
         alexCalendarConfigured: !!rmCalendarIds_().alex
       };
@@ -362,28 +365,64 @@ function rmCalendarBuildBusy_(body) {
 
   const instructors = {};
   const diagnostics = {};
+  const errors = {};
   const calendarIds = rmCalendarIds_();
+  const props = PropertiesService.getScriptProperties();
   Object.keys(calendarIds).forEach(function(id) {
     const oneStartedAt = Date.now();
-    const cal = CalendarApp.getCalendarById(calendarIds[id]);
-    if (!cal) throw new Error('Calendar unavailable: ' + id);
-    const events = cal.getEvents(from, to);
     const busy = [];
-    events.forEach(function(ev) {
-      if (!ev || ev.isAllDayEvent()) return;
-      if (ev.getTransparency && ev.getTransparency() === CalendarApp.EventTransparency.TRANSPARENT) return;
-      const start = ev.getStartTime();
-      const end = ev.getEndTime();
-      if (!start || !end || end <= start) return;
-      busy.push({
-        start: Utilities.formatDate(start, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX"),
-        end: Utilities.formatDate(end, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX")
-      });
+    const sourceDiagnostics = [];
+    const sourceErrors = [];
+    const sources = rmCalendarSourcesFor_(id, calendarIds[id]);
+    sources.forEach(function(source) {
+      const sourceStartedAt = Date.now();
+      try {
+        const result = source.type === 'ics-property'
+          ? rmCalendarReadIcsPropertyBusy_(props, source, from, to)
+          : rmCalendarReadGoogleBusy_(source.calendarId, from, to);
+        result.busy.forEach(function(row) { busy.push(row); });
+        sourceDiagnostics.push({
+          key: source.key,
+          type: source.type,
+          label: source.label,
+          ok: true,
+          fetchedAt: Utilities.formatDate(new Date(), RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX"),
+          rawEvents: result.rawEvents,
+          busyIntervals: result.busy.length,
+          elapsedMs: Date.now() - sourceStartedAt
+        });
+      } catch (err) {
+        const message = err && err.message ? err.message : String(err);
+        sourceErrors.push(source.label + ': ' + message);
+        sourceDiagnostics.push({
+          key: source.key,
+          type: source.type,
+          label: source.label,
+          ok: false,
+          fetchedAt: Utilities.formatDate(new Date(), RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX"),
+          error: message,
+          elapsedMs: Date.now() - sourceStartedAt
+        });
+      }
     });
+    if (sourceErrors.length) {
+      instructors[id] = [];
+      errors[id] = sourceErrors.join(' / ');
+      diagnostics[id] = {
+        ok: false,
+        sourceCount: sources.length,
+        sources: sourceDiagnostics,
+        error: errors[id],
+        elapsedMs: Date.now() - oneStartedAt
+      };
+      return;
+    }
     const merged = rmCalendarMerge_(busy);
     instructors[id] = merged;
     diagnostics[id] = {
-      rawEvents: events.length,
+      ok: true,
+      sourceCount: sources.length,
+      sources: sourceDiagnostics,
       busyIntervals: merged.length,
       elapsedMs: Date.now() - oneStartedAt
     };
@@ -394,15 +433,279 @@ function rmCalendarBuildBusy_(body) {
     schema: 'rm-calendar-live-v1',
     generatedAt: Utilities.formatDate(now, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX"),
     timezone: RM_CALENDAR_TIMEZONE,
+    calendarVersion: RM_MULTI_CALENDAR_VERSION,
     privacy: 'busy-times-only-no-event-content',
     elapsedMs: Date.now() - startedAt,
     diagnostics: diagnostics,
+    errors: errors,
     range: {
       from: Utilities.formatDate(from, RM_CALENDAR_TIMEZONE, 'yyyy-MM-dd'),
       to: Utilities.formatDate(to, RM_CALENDAR_TIMEZONE, 'yyyy-MM-dd')
     },
     instructors: instructors
   };
+}
+
+function rmCalendarSourcesFor_(id, calendarId) {
+  const sources = [{
+    key: id + ':google',
+    type: 'google',
+    label: id === 'paul' ? 'RM 폴 Google Calendar' : 'Google Calendar',
+    calendarId: calendarId,
+    required: true
+  }];
+  if (id === 'paul') {
+    sources.push({
+      key: 'paul:apple-ics',
+      type: 'ics-property',
+      label: 'Paul Apple Calendar',
+      propertyKey: RM_PAUL_ICS_URL_KEY,
+      required: true
+    });
+  }
+  return sources;
+}
+
+function rmCalendarReadGoogleBusy_(calendarId, from, to) {
+  const cal = CalendarApp.getCalendarById(calendarId);
+  if (!cal) throw new Error('Calendar unavailable');
+  const events = cal.getEvents(from, to);
+  const busy = [];
+  events.forEach(function(ev) {
+    if (!ev || ev.isAllDayEvent()) return;
+    if (ev.getTransparency && ev.getTransparency() === CalendarApp.EventTransparency.TRANSPARENT) return;
+    const start = ev.getStartTime();
+    const end = ev.getEndTime();
+    if (!start || !end || end <= start) return;
+    busy.push({
+      start: Utilities.formatDate(start, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX"),
+      end: Utilities.formatDate(end, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX")
+    });
+  });
+  return { busy: busy, rawEvents: events.length };
+}
+
+function rmCalendarReadIcsPropertyBusy_(props, source, from, to) {
+  const rawUrl = String(props.getProperty(source.propertyKey) || '').trim();
+  if (!rawUrl) throw new Error(source.propertyKey + ' 미설정');
+  const url = rawUrl.replace(/^webcal:\/\//i, 'https://');
+  const res = UrlFetchApp.fetch(url, {
+    followRedirects: true,
+    muteHttpExceptions: true,
+    validateHttpsCertificates: true
+  });
+  const code = Number(res.getResponseCode());
+  if (code < 200 || code >= 300) throw new Error('ICS HTTP ' + code);
+  const text = String(res.getContentText() || '');
+  if (text.indexOf('BEGIN:VCALENDAR') < 0) throw new Error('ICS 형식 오류');
+  return rmIcsBuildBusy_(text, from, to);
+}
+
+function rmIcsBuildBusy_(text, from, to) {
+  const events = rmIcsParseEvents_(text);
+  const busy = [];
+  events.forEach(function(event) {
+    rmIcsExpandEventBusy_(event, from, to).forEach(function(row) { busy.push(row); });
+  });
+  return { busy: busy, rawEvents: events.length };
+}
+
+function rmIcsParseEvents_(text) {
+  const unfolded = String(text || '').replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+  const lines = unfolded.split(/\r?\n/);
+  const events = [];
+  let current = null;
+  lines.forEach(function(line) {
+    line = String(line || '').trim();
+    if (line === 'BEGIN:VEVENT') {
+      current = [];
+    } else if (line === 'END:VEVENT') {
+      if (current) events.push(rmIcsParseEvent_(current));
+      current = null;
+    } else if (current) {
+      current.push(line);
+    }
+  });
+  return events;
+}
+
+function rmIcsParseEvent_(lines) {
+  const props = {};
+  lines.forEach(function(line) {
+    const colon = line.indexOf(':');
+    if (colon < 1) return;
+    const left = line.slice(0, colon);
+    const value = line.slice(colon + 1);
+    const parts = left.split(';');
+    const name = String(parts.shift() || '').toUpperCase();
+    const params = {};
+    parts.forEach(function(part) {
+      const eq = part.indexOf('=');
+      if (eq < 0) return;
+      params[String(part.slice(0, eq)).toUpperCase()] = part.slice(eq + 1);
+    });
+    if (!props[name]) props[name] = [];
+    props[name].push({ params: params, value: value });
+  });
+  return props;
+}
+
+function rmIcsExpandEventBusy_(event, from, to) {
+  const startInfo = rmIcsParseDateTime_(rmIcsFirst_(event, 'DTSTART'));
+  if (!startInfo || startInfo.allDay) return [];
+  let endInfo = rmIcsParseDateTime_(rmIcsFirst_(event, 'DTEND'));
+  if (!endInfo) endInfo = { date: new Date(startInfo.date.getTime() + rmIcsParseDurationMs_(rmIcsFirst_(event, 'DURATION'))) };
+  if (!endInfo.date || endInfo.date <= startInfo.date) return [];
+
+  const durationMs = endInfo.date.getTime() - startInfo.date.getTime();
+  const exdates = rmIcsExdateSet_(event);
+  const rruleProp = rmIcsFirst_(event, 'RRULE');
+  const instances = rruleProp
+    ? rmIcsRecurringStarts_(startInfo.date, durationMs, rruleProp.value, exdates, from, to)
+    : (rmCalendarOverlaps_(startInfo.date, endInfo.date, from, to) && !exdates[startInfo.date.getTime()] ? [startInfo.date] : []);
+
+  return instances.map(function(start) {
+    const end = new Date(start.getTime() + durationMs);
+    return {
+      start: Utilities.formatDate(start, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX"),
+      end: Utilities.formatDate(end, RM_CALENDAR_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX")
+    };
+  });
+}
+
+function rmIcsFirst_(event, name) {
+  const rows = event && event[name];
+  return rows && rows.length ? rows[0] : null;
+}
+
+function rmIcsParseDateTime_(prop) {
+  if (!prop) return null;
+  const value = String(prop.value || '').trim();
+  const params = prop.params || {};
+  if (params.VALUE === 'DATE' || /^\d{8}$/.test(value)) return { allDay: true, date: rmIcsDateOnly_(value) };
+  const m = value.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6] || 0);
+  if (m[7] === 'Z') return { allDay: false, date: new Date(Date.UTC(year, month, day, hour, minute, second)) };
+  return { allDay: false, date: new Date(year, month, day, hour, minute, second) };
+}
+
+function rmIcsDateOnly_(value) {
+  const s = String(value || '');
+  return new Date(Number(s.slice(0, 4)), Number(s.slice(4, 6)) - 1, Number(s.slice(6, 8)), 0, 0, 0, 0);
+}
+
+function rmIcsParseDurationMs_(prop) {
+  const value = String(prop && prop.value || '').trim();
+  const m = value.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  if (!m) return 60 * 60 * 1000;
+  return ((Number(m[1] || 0) * 24 + Number(m[2] || 0)) * 60 * 60
+    + Number(m[3] || 0) * 60 + Number(m[4] || 0)) * 1000;
+}
+
+function rmIcsExdateSet_(event) {
+  const set = {};
+  (event.EXDATE || []).forEach(function(prop) {
+    String(prop.value || '').split(',').forEach(function(value) {
+      const parsed = rmIcsParseDateTime_({ params: prop.params || {}, value: value });
+      if (parsed && parsed.date && !parsed.allDay) set[parsed.date.getTime()] = true;
+    });
+  });
+  return set;
+}
+
+function rmIcsParseRrule_(value) {
+  const out = {};
+  String(value || '').split(';').forEach(function(part) {
+    const eq = part.indexOf('=');
+    if (eq < 0) return;
+    out[String(part.slice(0, eq)).toUpperCase()] = part.slice(eq + 1);
+  });
+  return out;
+}
+
+function rmIcsRecurringStarts_(start, durationMs, ruleText, exdates, from, to) {
+  const rule = rmIcsParseRrule_(ruleText);
+  const freq = String(rule.FREQ || '').toUpperCase();
+  const interval = Math.max(1, Number(rule.INTERVAL || 1));
+  const count = Math.max(0, Number(rule.COUNT || 0));
+  const untilInfo = rule.UNTIL ? rmIcsParseDateTime_({ params: {}, value: rule.UNTIL }) : null;
+  const until = untilInfo && untilInfo.date ? untilInfo.date : null;
+  if (freq === 'DAILY') return rmIcsDailyStarts_(start, durationMs, interval, count, until, exdates, from, to);
+  if (freq === 'WEEKLY') return rmIcsWeeklyStarts_(start, durationMs, interval, count, until, rule.BYDAY, exdates, from, to);
+  if (freq === 'MONTHLY') return rmIcsMonthlyStarts_(start, durationMs, interval, count, until, exdates, from, to);
+  return [];
+}
+
+function rmIcsDailyStarts_(start, durationMs, interval, count, until, exdates, from, to) {
+  const starts = [];
+  let cursor = new Date(start.getTime());
+  const max = count || 5000;
+  for (let seen = 0; seen < max && seen < 5000; seen++) {
+    if (until && cursor > until) break;
+    if (cursor.getTime() + durationMs >= from.getTime() && cursor < to && !exdates[cursor.getTime()]) starts.push(new Date(cursor.getTime()));
+    if (cursor >= to && (!until || cursor > until)) break;
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + interval, cursor.getHours(), cursor.getMinutes(), cursor.getSeconds());
+  }
+  return starts;
+}
+
+function rmIcsWeeklyStarts_(start, durationMs, interval, count, until, byday, exdates, from, to) {
+  const starts = [];
+  const days = byday ? String(byday).split(',').map(function(x) { return rmIcsDayNumber_(x); }).filter(function(x) { return x >= 0; }) : [start.getDay()];
+  const scanStart = count
+    ? rmIcsWeekStart_(start)
+    : new Date(Math.max(start.getTime(), from.getTime() - durationMs - 7 * 24 * 60 * 60 * 1000));
+  if (!count) scanStart.setHours(0, 0, 0, 0);
+  const scanEnd = new Date(to.getTime() + 7 * 24 * 60 * 60 * 1000);
+  let seen = 0;
+  for (let day = new Date(scanStart.getTime()), guard = 0; day < scanEnd && guard < 5000; guard++) {
+    if (days.indexOf(day.getDay()) >= 0) {
+      const weekDiff = Math.floor((rmIcsWeekStart_(day).getTime() - rmIcsWeekStart_(start).getTime()) / (7 * 24 * 60 * 60 * 1000));
+      const candidate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), start.getHours(), start.getMinutes(), start.getSeconds());
+      if (candidate >= start && weekDiff >= 0 && weekDiff % interval === 0) {
+        seen++;
+        if (count && seen > count) break;
+        if ((!until || candidate <= until) && rmCalendarOverlaps_(candidate, new Date(candidate.getTime() + durationMs), from, to) && !exdates[candidate.getTime()]) {
+          starts.push(candidate);
+        }
+      }
+    }
+    day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 0, 0, 0, 0);
+  }
+  return starts;
+}
+
+function rmIcsMonthlyStarts_(start, durationMs, interval, count, until, exdates, from, to) {
+  const starts = [];
+  let cursor = new Date(start.getTime());
+  const max = count || 240;
+  for (let seen = 0; seen < max && seen < 5000; seen++) {
+    if (until && cursor > until) break;
+    if (rmCalendarOverlaps_(cursor, new Date(cursor.getTime() + durationMs), from, to) && !exdates[cursor.getTime()]) starts.push(new Date(cursor.getTime()));
+    if (cursor >= to && (!until || cursor > until)) break;
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth() + interval, cursor.getDate(), cursor.getHours(), cursor.getMinutes(), cursor.getSeconds());
+  }
+  return starts;
+}
+
+function rmIcsDayNumber_(value) {
+  return { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 }[String(value || '').slice(-2).toUpperCase()];
+}
+
+function rmIcsWeekStart_(date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+  d.setDate(d.getDate() - d.getDay());
+  return d;
+}
+
+function rmCalendarOverlaps_(start, end, from, to) {
+  return start < to && end > from;
 }
 
 function rmCalendarParseDate_(value) {

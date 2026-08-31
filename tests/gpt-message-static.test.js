@@ -29,6 +29,6 @@ assert(!noSchedule.includes('학생 이름과 전화번호는 필수'), 'message
 assert(legacy.includes("||'[학생명]'"), 'blank message templates should include a student-name placeholder');
 assert(legacy.includes("||'[연락처]'"), 'blank message templates should include a phone placeholder');
 assert(legacy.includes('이름+전화번호 한 번에 입력 가능 · 자동 분리'), 'combined identity input guidance should be visible');
-assert(shell.includes('20260825-06'), 'scheduler build should be bumped');
+assert(shell.includes('20260826-01'), 'scheduler build should be bumped');
 
 console.log('GPT calendar and message-only static checks passed');

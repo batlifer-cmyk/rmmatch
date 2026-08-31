@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 
-const VERSION='2026.08.25.3';
+const VERSION='2026.08.26.1';
 const CANONICAL_IDS=new Set(['matthew','david','paul','jenna','dean','alex']);
 
 function appsReader(){return window.__RMV2_APPS_SCRIPT__||null;}
@@ -19,10 +19,16 @@ if(typeof fetchICS==='function'){
     if(a&&typeof a.slotsFor==='function'&&appsConfigured()){
       try{
         const slots=await a.slotsFor(ins.id,false);
-        if(typeof icsCache==='object')icsCache[ins.id]={fetched:Date.now(),slots:Array.isArray(slots)?slots:[],transport:'apps-script-live',ok:true};
+        const sourceStatus=typeof a.sourceStatusFor==='function'?a.sourceStatusFor(ins.id):null;
+        if(typeof icsCache==='object')icsCache[ins.id]={fetched:Date.now(),slots:Array.isArray(slots)?slots:[],transport:'apps-script-live',ok:true,sources:sourceStatus&&sourceStatus.sources||[],sourceCount:sourceStatus&&sourceStatus.sourceCount||0};
         markUnavailable(ins.id,false);
         return Array.isArray(slots)?slots:[];
       }catch(appErr){
+        if(ins.id==='paul'){
+          if(typeof icsCache==='object')icsCache[ins.id]={fetched:Date.now(),slots:[],transport:'multi-calendar-failed',ok:false,error:appErr&&appErr.message||String(appErr)};
+          markUnavailable(ins.id,true);
+          return [];
+        }
         const g=googleReader();
         if(g&&typeof g.fetchInstructorCalendar==='function'&&googleConnected()&&ins.calendarId){
           try{
