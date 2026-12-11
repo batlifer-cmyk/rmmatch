@@ -2885,7 +2885,7 @@ async function runAIForCache(images, statusEl){
       '운영 규칙은 AI가 결정하지 않습니다. AI는 판독 가능한 기존 수업(busy) 원자료 추출에 집중하세요. 추천 엔진이 이후 강사별 가능일정, 연강 최대 4시간, 기존 수업 전후 배치, 요일별 같은 시간 배치를 계산합니다.'
     });
 
-    const text=await callOpenAICalendarOCR(key,contentArr,'gpt-5-mini');
+    const text=await callOpenAICalendarOCR(key,contentArr,'gpt-5.5');
     const parsed=parseAIJSON(text);
 
     let busyCount=0;
