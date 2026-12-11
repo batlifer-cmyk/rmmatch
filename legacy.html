@@ -2836,6 +2836,7 @@ function renderAITrustWarning(message){
   }
 }
 async function callOpenAICalendarOCR(key, contentArr, model){
+  // gpt-5-mini 종료(2026-12-11) → gpt-5.5. 판독용이라 reasoning은 low, JSON 출력 여유는 3000자로 둔다(추론 토큰도 max_output_tokens에 포함).
   const resp=await fetch('https://api.openai.com/v1/responses',{
     method:'POST',
     headers:{
@@ -2845,7 +2846,8 @@ async function callOpenAICalendarOCR(key, contentArr, model){
     body:JSON.stringify({
       model,
       store:false,
-      max_output_tokens:1800,
+      max_output_tokens:3000,
+      reasoning:{effort:'low'},
       input:[{role:'user',content:contentArr}]
     })
   });
